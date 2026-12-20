@@ -134,12 +134,12 @@ namespace Chatter.MessageBrokers.Receiving
         private int _infrastructureDisposed;
 
         // INVARIANT: every per-message worker task admitted by the concurrency semaphore is tracked here for the
-        // lifetime of its processing. The loop prunes completed tasks each turn (bounded accumulation) and the
+        // lifetime of its processing. Each worker's completion continuation removes it (bounded accumulation) and the
         // shutdown path (StopReceiver/Dispose) drains the live set before disposing the semaphore or token source,
         // so no in-flight worker can touch a disposed SemaphoreSlim / CancellationTokenSource. Guarded by its own
-        // lock because the loop thread adds/prunes while worker continuations remove on completion.
+        // lock because the loop thread adds while worker continuations remove on completion.
         private readonly HashSet<Task> _inFlightTasks = new HashSet<Task>();
-        private readonly object _inFlightTasksLock = new object();
+        private readonly Lock _inFlightTasksLock = new Lock();
 
         // INVARIANT: holds the FIRST CriticalReceiverException observed inside a worker task. Workers run
         // fire-and-forget relative to the receive loop, so a critical fault cannot be surfaced by awaiting them
@@ -748,10 +748,6 @@ namespace Chatter.MessageBrokers.Receiving
 
                     _logger.LogTrace("Message received successfully");
                     SpawnProcessingWorker(messageContext, transactionContext);
-
-                    // Prune completed worker references so the tracking set does not accumulate unboundedly across
-                    // the loop's lifetime.
-                    PruneCompletedWorkers();
                 }
             }
             catch (CriticalReceiverException e)
@@ -830,14 +826,17 @@ namespace Chatter.MessageBrokers.Receiving
             // INVARIANT: the worker body itself never rethrows (its finally swallows nothing critical past publishing
             // to _workerCriticalFault), so this continuation only prunes the completed reference. It must not be the
             // sole observer of faults — fault propagation is via _workerCriticalFault, observed on the loop thread.
+            // It runs for every worker, inline if the worker already completed, so it alone bounds _inFlightTasks.
             worker.ContinueWith(
-                completed =>
+                static (completed, state) =>
                 {
-                    lock (_inFlightTasksLock)
+                    var receiver = (BrokeredMessageReceiver<TMessage>)state;
+                    lock (receiver._inFlightTasksLock)
                     {
-                        _inFlightTasks.Remove(completed);
+                        receiver._inFlightTasks.Remove(completed);
                     }
                 },
+                this,
                 CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);
@@ -999,14 +998,6 @@ namespace Chatter.MessageBrokers.Receiving
             }
         }
 
-        void PruneCompletedWorkers()
-        {
-            lock (_inFlightTasksLock)
-            {
-                _inFlightTasks.RemoveWhere(t => t.IsCompleted);
-            }
-        }
-
         async Task DrainInFlightWorkersAsync()
         {
             Task[] pending;
@@ -1097,7 +1088,10 @@ namespace Chatter.MessageBrokers.Receiving
                 transactionContext = new TransactionContext(_options.MessageReceiverPath, _options.TransactionMode.Value);
             }
 
-            messageContext.Container.GetOrAdd(() => transactionContext);
+            if (!messageContext.Container.TryGet<TransactionContext>(out _))
+            {
+                messageContext.Container.Include(transactionContext);
+            }
 
             try
             {
