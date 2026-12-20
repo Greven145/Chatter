@@ -19,7 +19,9 @@ namespace Chatter.MessageBrokers
         }
 
         public byte[] Convert(object body)
-            => GetBytes(Stringify(body));
+            => body is null
+                ? "null"u8.ToArray()
+                : JsonSerializer.SerializeToUtf8Bytes(body, ChatterJson.TypeInfo(body.GetType()));
 
         public string Stringify(byte[] body)
             => Encoding.UTF8.GetString(body);

@@ -12,13 +12,9 @@ namespace Chatter.MessageBrokers.Sending
                 return Guid.NewGuid();
             }
 
-            using var sha265Provider = new SHA256CryptoServiceProvider();
-            var hash = sha265Provider.ComputeHash(seedData);
-
-            byte[] guidArray = Guid.NewGuid().ToByteArray();
-            Array.Copy(hash, guidArray, 16);
-
-            return new Guid(guidArray);
+            Span<byte> hash = stackalloc byte[32];
+            SHA256.HashData(seedData, hash);
+            return new Guid(hash[..16]);
         }
     }
 }
