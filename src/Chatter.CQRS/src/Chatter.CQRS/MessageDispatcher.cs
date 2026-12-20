@@ -27,8 +27,15 @@ namespace Chatter.CQRS
         ///<inheritdoc/>
         public Task Dispatch<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(TMessage message, IMessageHandlerContext messageHandlerContext) where TMessage : IMessage
         {
-            messageHandlerContext.Container.GetOrAdd(() => _externalDispatcher);
-            messageHandlerContext.Container.GetOrAdd<IMessageDispatcher>(() => this);
+            var container = messageHandlerContext.Container;
+            if (!container.TryGet<IExternalDispatcher>(out _))
+            {
+                container.Include(_externalDispatcher);
+            }
+            if (!container.TryGet<IMessageDispatcher>(out _))
+            {
+                container.Include<IMessageDispatcher>(this);
+            }
             var dispatcher = _dispatcherProvider.GetDispatcher<TMessage>();
             return dispatcher.Dispatch(message, messageHandlerContext);
         }
