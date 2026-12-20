@@ -35,7 +35,16 @@ namespace Chatter.MessageBrokers
         }
 
         public byte[] Convert(object body)
-            => GetBytes(Stringify(body));
+        {
+            try
+            {
+                return _jsonBodyConverter.Convert(body);
+            }
+            catch (Exception e)
+            {
+                throw new Exception(_stronglyTypedConversionFailureMessage, e);
+            }
+        }
 
         public string Stringify(byte[] body)
             => Encoding.UTF8.GetString(body);
