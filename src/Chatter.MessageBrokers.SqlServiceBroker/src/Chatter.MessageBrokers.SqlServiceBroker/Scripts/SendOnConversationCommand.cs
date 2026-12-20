@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Data;
 using Microsoft.Data.SqlClient;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -44,28 +43,22 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Scripts
             sendOnConvoCommand.Connection = _connection;
             sendOnConvoCommand.CommandType = CommandType.Text;
 
-            var query = new StringBuilder();
-
-            query.Append("SEND ON CONVERSATION @conversationHandle ");
             sendOnConvoCommand.Parameters.Add(new SqlParameter("@conversationHandle", _conversationHandle));
             sendOnConvoCommand.Parameters.Add("@message", SqlDbType.VarBinary).Value = _body;
 
-            if (!string.IsNullOrWhiteSpace(_messageType))
+            var hasMessageType = !string.IsNullOrWhiteSpace(_messageType);
+            if (hasMessageType)
             {
-                query.Append("MESSAGE TYPE @messageType ");
                 sendOnConvoCommand.Parameters.Add(new SqlParameter("@messageType", _messageType));
             }
 
-            if (_compress)
+            sendOnConvoCommand.CommandText = (hasMessageType, _compress) switch
             {
-                query.Append("(compress(@message));");
-            }
-            else
-            {
-                query.Append("(@message);");
-            }
-
-            sendOnConvoCommand.CommandText = query.ToString();
+                (false, false) => "SEND ON CONVERSATION @conversationHandle (@message);",
+                (false, true) => "SEND ON CONVERSATION @conversationHandle (compress(@message));",
+                (true, false) => "SEND ON CONVERSATION @conversationHandle MESSAGE TYPE @messageType (@message);",
+                (true, true) => "SEND ON CONVERSATION @conversationHandle MESSAGE TYPE @messageType (compress(@message));",
+            };
             sendOnConvoCommand.Transaction = _transaction;
             return sendOnConvoCommand;
         }
