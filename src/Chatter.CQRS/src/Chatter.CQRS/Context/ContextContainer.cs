@@ -17,7 +17,7 @@ namespace Chatter.CQRS.Context
     /// </remarks>
     public class ContextContainer
     {
-        private readonly IDictionary<string, object> _context = new Dictionary<string, object>();
+        private readonly Dictionary<string, object> _context = new Dictionary<string, object>();
         private readonly ContextContainer _inheritedContext;
 
         /// <summary>
