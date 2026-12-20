@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Data;
 using Microsoft.Data.SqlClient;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -44,27 +43,19 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Scripts
             endConvoCommand.Connection = _connection;
             endConvoCommand.CommandType = CommandType.Text;
 
-            var query = new StringBuilder();
-
-            query.Append("END CONVERSATION @conversationHandle");
             endConvoCommand.Parameters.Add(new SqlParameter("@conversationHandle", _conversationHandle));
 
             if (_errorCode != 0 && !string.IsNullOrWhiteSpace(_errorDescription))
             {
-                query.Append(" WITH ERROR = @errorCode DESCRIPTION = @errorDescription;");
                 endConvoCommand.Parameters.Add(new SqlParameter("@errorCode", _errorCode));
                 endConvoCommand.Parameters.Add("@errorDescription", SqlDbType.NVarChar, 3000).Value = _errorDescription;
-                endConvoCommand.CommandText = query.ToString();
+                endConvoCommand.CommandText = "END CONVERSATION @conversationHandle WITH ERROR = @errorCode DESCRIPTION = @errorDescription;";
                 return endConvoCommand;
             }
 
-            if (_enableCleanup)
-            {
-                query.Append(" WITH CLEANUP");
-            }
-
-            query.Append(";");
-            endConvoCommand.CommandText = query.ToString();
+            endConvoCommand.CommandText = _enableCleanup
+                ? "END CONVERSATION @conversationHandle WITH CLEANUP;"
+                : "END CONVERSATION @conversationHandle;";
             return endConvoCommand;
         }
     }

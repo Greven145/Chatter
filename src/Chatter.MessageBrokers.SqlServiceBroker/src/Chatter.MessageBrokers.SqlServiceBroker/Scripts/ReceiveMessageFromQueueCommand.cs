@@ -2,7 +2,7 @@
 using System;
 using System.Data;
 using Microsoft.Data.SqlClient;
-using System.Text;
+using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -32,8 +32,9 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Scripts
         public async Task<ReceivedMessage> ExecuteAsync(CancellationToken cancellationToken = default)
         {
             using var receiveCommand = Create();
-            await using var reader = await receiveCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (!reader.Read() || reader.IsDBNull(0))
+            // SequentialAccess: every column is read once, in ordinal order; IsDBNull(0) before GetGuid(0) is allowed.
+            await using var reader = await receiveCommand.ExecuteReaderAsync(CommandBehavior.SingleRow | CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false) || reader.IsDBNull(0))
             {
                 return null;
             }
@@ -45,45 +46,52 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Scripts
                 reader.GetString(3),
                 reader.GetString(4),
                 reader.GetString(5),
-                reader.GetSqlBytes(6).Buffer
+                await reader.IsDBNullAsync(6, cancellationToken).ConfigureAwait(false)
+                    ? null
+                    : await reader.GetFieldValueAsync<byte[]>(6, cancellationToken).ConfigureAwait(false)
             );
         }
 
         public SqlCommand Create()
         {
-            var query = new StringBuilder();
             var receiveCommand = _connection.CreateCommand();
             receiveCommand.Transaction = _transaction;
             receiveCommand.Connection = _connection;
             receiveCommand.CommandType = CommandType.Text;
             receiveCommand.CommandTimeout = 0;
 
-            query.Append("WAITFOR (RECEIVE TOP(1) " +
-                         "conversation_group_id, conversation_handle, " +
-                         "message_sequence_number, service_name, service_contract_name, " +
-                         "message_type_name, " +
-                         "CASE WHEN SUBSTRING(message_body, 1, 2) = 0x1F8B " +
-                         "THEN CAST(decompress(message_body) AS VARBINARY(MAX)) " +
-                         "ELSE message_body END as message_body " +
-                         $"FROM {SqlIdentifier.QuoteMultiPart(_queueName)}");
-
-            if (_conversationHandle != default)
+            var hasHandle = _conversationHandle != default;
+            if (hasHandle)
             {
-                query.Append(" WHERE conversation_handle = @conversationHandle");
                 receiveCommand.Parameters.Add(new SqlParameter("@conversationHandle", _conversationHandle));
             }
 
-            query.Append(")");
             // INVARIANT: WAITFOR ... TIMEOUT value is in milliseconds; -1 (or <= 0) means wait forever.
-            if (_timeout > 0)
+            var hasTimeout = _timeout > 0;
+            if (hasTimeout)
             {
-                query.Append(", TIMEOUT @timeoutInMilliseconds");
                 receiveCommand.Parameters.Add(new SqlParameter("@timeoutInMilliseconds", _timeout));
             }
 
-            receiveCommand.CommandText = query.ToString();
+            receiveCommand.CommandText = QueryCache.GetOrAdd((_queueName, hasHandle, hasTimeout), BuildQuery);
 
             return receiveCommand;
         }
+
+        // ponytail: unbounded, keyed by configured queue name (a handful per host); bound it if queue names become per-message.
+        private static readonly ConcurrentDictionary<(string QueueName, bool HasHandle, bool HasTimeout), string> QueryCache = new();
+
+        private static string BuildQuery((string QueueName, bool HasHandle, bool HasTimeout) key)
+            => "WAITFOR (RECEIVE TOP(1) " +
+               "conversation_group_id, conversation_handle, " +
+               "message_sequence_number, service_name, service_contract_name, " +
+               "message_type_name, " +
+               "CASE WHEN SUBSTRING(message_body, 1, 2) = 0x1F8B " +
+               "THEN CAST(decompress(message_body) AS VARBINARY(MAX)) " +
+               "ELSE message_body END as message_body " +
+               "FROM " + SqlIdentifier.QuoteMultiPart(key.QueueName) +
+               (key.HasHandle ? " WHERE conversation_handle = @conversationHandle" : "") +
+               ")" +
+               (key.HasTimeout ? ", TIMEOUT @timeoutInMilliseconds" : "");
     }
 }

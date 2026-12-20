@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Data;
 using Microsoft.Data.SqlClient;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -65,52 +64,40 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Scripts
             var initiatorServiceName = SqlIdentifier.Quote(_initiatorServiceName);
             var targetServiceName = SqlIdentifier.Unquote(_targetServiceName);
 
-            var query = new StringBuilder($"BEGIN DIALOG @conversationHandle " +
-                                          $"FROM SERVICE {initiatorServiceName} " +
-                                          $"TO SERVICE @targetService");
-
-            if (!string.IsNullOrWhiteSpace(_serviceContractName))
+            var hasContract = !string.IsNullOrWhiteSpace(_serviceContractName);
+            if (hasContract)
             {
-                query.Append(" ON CONTRACT @contractName");
                 beginConvoCommand.Parameters.Add(new SqlParameter("@contractName", _serviceContractName));
             }
 
             beginConvoCommand.Parameters.Add(new SqlParameter("@targetService", targetServiceName));
             beginConvoCommand.Parameters.Add("@conversationHandle", SqlDbType.UniqueIdentifier).Direction = ParameterDirection.Output;
 
-            query.Append($" WITH ENCRYPTION = ");
-
-            if (_encryption)
-            {
-                query.Append("ON");
-            }
-            else
-            {
-                query.Append("OFF");
-            }
-
+            var related = "";
             if (_relatedConversationId != default)
             {
-                query.Append(" , RELATED_CONVERSATION = @conversationId");
+                related = " , RELATED_CONVERSATION = @conversationId";
                 beginConvoCommand.Parameters.Add(new SqlParameter("@conversationId", _relatedConversationId));
             }
-            else
+            else if (_relatedConversationGroupId != default)
             {
-                if (_relatedConversationGroupId != default)
-                {
-                    query.Append(" , RELATED_CONVERSATION_GROUP = @conversationGroupId");
-                    beginConvoCommand.Parameters.Add(new SqlParameter("@conversationGroupId", _relatedConversationGroupId));
-                }
+                related = " , RELATED_CONVERSATION_GROUP = @conversationGroupId";
+                beginConvoCommand.Parameters.Add(new SqlParameter("@conversationGroupId", _relatedConversationGroupId));
             }
 
             if (_lifetime > 0)
             {
-                query.Append($" , LIFETIME = @lifetime");
                 beginConvoCommand.Parameters.Add(new SqlParameter("@lifetime", _lifetime));
             }
 
-            query.Append(";");
-            beginConvoCommand.CommandText = query.ToString();
+            // ponytail: one concat per call, not cached, because the initiator service name comes per message.
+            beginConvoCommand.CommandText = string.Concat(
+                "BEGIN DIALOG @conversationHandle FROM SERVICE ",
+                initiatorServiceName,
+                hasContract ? " TO SERVICE @targetService ON CONTRACT @contractName" : " TO SERVICE @targetService",
+                _encryption ? " WITH ENCRYPTION = ON" : " WITH ENCRYPTION = OFF",
+                related,
+                _lifetime > 0 ? " , LIFETIME = @lifetime;" : ";");
             return beginConvoCommand;
         }
     }
