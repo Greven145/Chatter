@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers.Binary;
 
 namespace Chatter.MessageBrokers.Sending
 {
@@ -13,35 +14,25 @@ namespace Chatter.MessageBrokers.Sending
     {
 		private static readonly long BaseDateTicks = new DateTime(1900, 1, 1).Ticks;
 
-		public Guid GenerateId(byte[] seedData = null) => GenerateComb();
+		public Guid GenerateId(byte[] seedData = null) => GenerateComb(Guid.NewGuid(), DateTime.UtcNow);
 
 		/// <summary>
 		/// Generate a new <see cref="Guid"/> using the comb algorithm.
 		/// </summary>
-		private Guid GenerateComb()
+		internal static Guid GenerateComb(Guid random, DateTime now)
 		{
-			byte[] guidArray = Guid.NewGuid().ToByteArray();
+			Span<byte> guid = stackalloc byte[16];
+			random.TryWriteBytes(guid);
 
-			DateTime now = DateTime.UtcNow;
-
-			// Get the days and milliseconds which will be used to build the byte string 
 			TimeSpan days = new TimeSpan(now.Ticks - BaseDateTicks);
 			TimeSpan msecs = now.TimeOfDay;
 
-			// Convert to a byte array 
-			// Note that SQL Server is accurate to 1/300th of a millisecond so we divide by 3.333333 
-			byte[] daysArray = BitConverter.GetBytes(days.Days);
-			byte[] msecsArray = BitConverter.GetBytes((long)(msecs.TotalMilliseconds / 3.333333));
+			// Low 2 bytes of the day count and low 4 bytes of the 1/300 s count, big-endian to match
+			// SQL Server's uniqueidentifier sort order. SQL Server is accurate to 1/300th of a millisecond.
+			BinaryPrimitives.WriteInt16BigEndian(guid[10..], (short)days.Days);
+			BinaryPrimitives.WriteInt32BigEndian(guid[12..], (int)(long)(msecs.TotalMilliseconds / 3.333333));
 
-			// Reverse the bytes to match SQL Servers ordering 
-			Array.Reverse(daysArray);
-			Array.Reverse(msecsArray);
-
-			// Copy the bytes into the guid 
-			Array.Copy(daysArray, daysArray.Length - 2, guidArray, guidArray.Length - 6, 2);
-			Array.Copy(msecsArray, msecsArray.Length - 4, guidArray, guidArray.Length - 4, 4);
-
-			return new Guid(guidArray);
+			return new Guid(guid);
 		}
     }
 }
