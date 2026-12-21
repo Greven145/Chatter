@@ -109,6 +109,27 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Tests.UsingCosmosBrokeredMes
         }
 
         [Fact]
+        public async Task MustRequestNoContentResponseOnClaimAndCompletionWrites()
+        {
+            var container = new Mock<Container>();
+            ItemRequestOptions createOptions = null;
+            PatchItemRequestOptions patchOptions = null;
+            container.Setup(c => c.CreateItemStreamAsync(It.IsAny<Stream>(), It.IsAny<PartitionKey>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+                     .Callback<Stream, PartitionKey, ItemRequestOptions, CancellationToken>((_, _, options, _) => createOptions = options)
+                     .ReturnsAsync(() => Response(HttpStatusCode.Created));
+            container.Setup(c => c.PatchItemStreamAsync(It.IsAny<string>(), It.IsAny<PartitionKey>(), It.IsAny<IReadOnlyList<PatchOperation>>(), It.IsAny<PatchItemRequestOptions>(), It.IsAny<CancellationToken>()))
+                     .Callback<string, PartitionKey, IReadOnlyList<PatchOperation>, PatchItemRequestOptions, CancellationToken>((_, _, _, options, _) => patchOptions = options)
+                     .ReturnsAsync(() => Response(HttpStatusCode.OK));
+
+            await InboxOver(container.Object, new Clock()).ReceiveViaInbox(new object(), Context("msg-1"), () => Task.CompletedTask);
+
+            createOptions.Should().NotBeNull();
+            createOptions.EnableContentResponseOnWrite.Should().BeFalse("the claim branches on the status code only, never the marker body");
+            patchOptions.Should().NotBeNull();
+            patchOptions.EnableContentResponseOnWrite.Should().BeFalse("the completion branches on the status code only, never the marker body");
+        }
+
+        [Fact]
         public async Task MustSkipHandlerOnRedeliveryWhenConflictConfirmsCompletedMarker()
         {
             var handlerRuns = 0;

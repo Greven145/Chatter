@@ -92,7 +92,8 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
         {
             // The framework's sanctioned reserved-id writer: stages WITHOUT the reserved-namespace guard so the
             // outbox/inbox-marker reserved-prefix ids commit, while still counting the op (closed-by-construction).
-            _batch.CreateItemStream(payload, requestOptions);
+            // The batch response is read for status codes only, so Cosmos returns no body for these ops.
+            _batch.CreateItemStream(payload, requestOptions ?? new TransactionalBatchItemRequestOptions { EnableContentResponseOnWrite = false });
             StagedOperationCount++;
         }
 

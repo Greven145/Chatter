@@ -423,7 +423,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
             PartitionKey partitionKey = RecoverPartitionKey(document, partitionKeyPath);
 
             ItemResponse<JsonElement> stampResponse =
-                await monitoredContainer.PatchItemAsync<JsonElement>(id, partitionKey, patchOperations, requestOptions: null, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await monitoredContainer.PatchItemAsync<JsonElement>(id, partitionKey, patchOperations, new PatchItemRequestOptions { EnableContentResponseOnWrite = false }, cancellationToken: cancellationToken).ConfigureAwait(false);
 
             // Minted HERE, at the one write both stamps share, rather than at the two stamp call sites: a call site
             // would have to re-decide WHICH arrival counts as a confirmation, which is the inference this replaces.

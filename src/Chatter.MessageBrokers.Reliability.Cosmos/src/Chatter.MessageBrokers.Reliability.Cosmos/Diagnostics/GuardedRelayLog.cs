@@ -17,16 +17,18 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Diagnostics
     /// completes the known set and leaves the next call site to be found by the next reviewer; holding the sink
     /// through this type instead means the relay owns no raw <see cref="ILogger"/> field to misuse, so the unguarded
     /// form is unrepresentable rather than merely absent.
-    /// INVARIANT: no method here ever throws. A sink fault is swallowed — it is never re-reported through the sink
-    /// that just faulted, which could only fault again. Observability may never break delivery, and may never decide
-    /// which exception a caller observes.
-    /// INVARIANT: the sink is OPTIONAL. A null logger is a silent no-op, and the null check happens BEFORE the message
-    /// template's arguments are packed, so an application that wired no logger pays one reference comparison and
-    /// allocates nothing (the same off-cost the diagnostics guards keep, ADR-0010 R1).
-    /// INVARIANT: logging goes through <see cref="Write{TArgs}"/> with a source-generated log method, or through the
-    /// STRUCTURED message-template overloads — never string interpolation, which would render the message before the
-    /// level is checked. The arity-specific overloads exist for that reason AND to keep the params-array off the
-    /// null-logger path. No test pins the absence of interpolation.
+    /// INVARIANT: <see cref="Write{TArgs}"/> never throws. A sink fault is swallowed — it is never re-reported through
+    /// the sink that just faulted, which could only fault again. Observability may never break delivery, and may never
+    /// decide which exception a caller observes. Pinned by the WhenTheLoggingSinkIsBroken.MustSwallowASinkThrowOn*
+    /// tests, which go red when the try/catch is removed.
+    /// INVARIANT: the sink is OPTIONAL. A null logger is a silent no-op, and the null check happens BEFORE the log
+    /// method runs, so an application that wired no logger pays one reference comparison and, with a static lambda
+    /// and a value-tuple, allocates nothing (the same off-cost the diagnostics guards keep, ADR-0010 R1). Pinned by
+    /// WhenWritingThroughAGeneratedLogMethod.MustNotInvokeTheWriterWhenNoLoggerWasSupplied, which goes red when the
+    /// null check is removed; no test pins the absence of allocation.
+    /// INVARIANT: logging goes through <see cref="Write{TArgs}"/> with a source-generated log method — never string
+    /// interpolation, which would render the message before the level is checked. No test pins the absence of
+    /// interpolation.
     /// This type changes NOTHING about WHAT is logged: same level, same template, same arguments, same exception.
     /// </remarks>
     internal readonly struct GuardedRelayLog
@@ -37,7 +39,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Diagnostics
 
         /// <summary>Hands the sink to <paramref name="write"/>, normally a source-generated log method.</summary>
         /// <remarks>
-        /// INVARIANT: <paramref name="write"/> runs inside the same swallow as every other method here, and is not
+        /// INVARIANT: <paramref name="write"/> runs inside the swallow, and is not
         /// invoked without a logger. Pinned by WhenWritingThroughAGeneratedLogMethod.MustSwallowASinkThrow, which
         /// goes red when the try/catch is removed, and MustNotInvokeTheWriterWhenNoLoggerWasSupplied, which goes red
         /// when the null check is removed. Pass a static lambda and a value-tuple so the null-logger path allocates
@@ -54,85 +56,6 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Diagnostics
             try
             {
                 write(logger, args);
-            }
-            catch (Exception)
-            {
-                // Swallowed, and deliberately not re-reported: the sink that just faulted is the only one there is.
-            }
-        }
-
-        /// <summary>Reports <paramref name="exception"/> at <see cref="LogLevel.Error"/> under a constant template.</summary>
-        internal void Error(Exception exception, string messageTemplate)
-        {
-            ILogger logger = _logger;
-            if (logger is null)
-            {
-                return;
-            }
-
-            try
-            {
-                logger.LogError(exception, messageTemplate);
-            }
-            catch (Exception)
-            {
-                // Swallowed, and deliberately not re-reported: the sink that just faulted is the only one there is.
-            }
-        }
-
-        /// <summary>Reports <paramref name="exception"/> at <see cref="LogLevel.Error"/> under a one-argument template.</summary>
-        internal void Error<T0>(Exception exception, string messageTemplate, T0 arg0)
-        {
-            ILogger logger = _logger;
-            if (logger is null)
-            {
-                return;
-            }
-
-            try
-            {
-                logger.LogError(exception, messageTemplate, arg0);
-            }
-            catch (Exception)
-            {
-                // Swallowed, and deliberately not re-reported: the sink that just faulted is the only one there is.
-            }
-        }
-
-        /// <summary>Reports <paramref name="exception"/> at <see cref="LogLevel.Error"/> under a two-argument template.</summary>
-        internal void Error<T0, T1>(Exception exception, string messageTemplate, T0 arg0, T1 arg1)
-        {
-            ILogger logger = _logger;
-            if (logger is null)
-            {
-                return;
-            }
-
-            try
-            {
-                logger.LogError(exception, messageTemplate, arg0, arg1);
-            }
-            catch (Exception)
-            {
-                // Swallowed, and deliberately not re-reported: the sink that just faulted is the only one there is.
-            }
-        }
-
-        /// <summary>
-        /// Reports at <see cref="LogLevel.Information"/> under a one-argument template, for a deliberate decision the
-        /// relay took rather than a fault it suffered.
-        /// </summary>
-        internal void Information<T0>(string messageTemplate, T0 arg0)
-        {
-            ILogger logger = _logger;
-            if (logger is null)
-            {
-                return;
-            }
-
-            try
-            {
-                logger.LogInformation(messageTemplate, arg0);
             }
             catch (Exception)
             {

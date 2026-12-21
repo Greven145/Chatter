@@ -172,6 +172,21 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Tests.UsingDocumentTierBatch
         }
 
         [Fact]
+        public async Task MustRequestNoContentResponseOnTheStagedMarkerCreate()
+        {
+            var (container, batch, _) = MockContainer(SuccessResponse());
+            var registry = new DocumentReliabilityRegistry();
+            registry.Add(Registration<RegisteredCommand>("shop", "orders", _ => new PartitionKey("tenant-1"), "/tenantId"));
+            var surface = new DocumentTierReliabilitySurface();
+            var behavior = new DocumentTierBatchLifecycleBehavior<RegisteredCommand>(registry, FactoryFor("shop", "orders", container.Object), surface);
+
+            await behavior.Handle(new RegisteredCommand(), ContextWithMessageId("msg-1"), () => Task.CompletedTask);
+
+            batch.Verify(b => b.CreateItemStream(It.IsAny<Stream>(), It.Is<TransactionalBatchItemRequestOptions>(o => o != null && o.EnableContentResponseOnWrite == false)), Times.Once,
+                "the batch response is inspected for status codes only, never the marker body");
+        }
+
+        [Fact]
         public async Task MustSwallowMarkerOpConflictAsConfirmedDuplicateWithoutThrowing()
         {
             // Marker op (index 0) is a 409 Conflict: a candidate duplicate. The behavior CONFIRMS it by point-reading
