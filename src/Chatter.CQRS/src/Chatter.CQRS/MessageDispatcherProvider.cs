@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 
 namespace Chatter.CQRS
 {
@@ -15,9 +14,12 @@ namespace Chatter.CQRS
         // INVARIANT: dispatchers resolved by walking implemented interfaces are memoized here and are never written
         // back to _dispatchers, which the interface walk itself reads. A resolved message type added to _dispatchers
         // would become a key a later message type could match, making dispatcher selection depend on resolution
-        // history and on the unspecified order of TypeInfo.ImplementedInterfaces.
+        // history and on the unspecified order of TypeInfo.ImplementedInterfaces. No test pins this: the runtime
+        // lists each declared interface right before its bases, so with that order a write-back changes no selection.
         // INVARIANT: this cache is per provider instance, never static. Both this provider and the IDispatchMessages
         // it holds are registered per scope, so a process-wide cache would dispatch through a disposed scope.
+        // Pinned by MustSelectFromEachProvidersOwnDispatchersWhenProvidersShareAMessageType; making the field static
+        // turns it red.
         private readonly ConcurrentDictionary<Type, IDispatchMessages> _resolvedDispatchers = new ConcurrentDictionary<Type, IDispatchMessages>(1, 1);
 
         public MessageDispatcherProvider(IEnumerable<IDispatchMessages> providers)
@@ -48,7 +50,7 @@ namespace Chatter.CQRS
                 return resolved;
             }
 
-            if (TryGetDispatcherByImplementedInterface(typeof(TMessage), out var dispatcher))
+            if (TryGetDispatcherByImplementedInterface(ImplementedInterfaces<TMessage>.All, out var dispatcher))
             {
                 _resolvedDispatchers[typeof(TMessage)] = dispatcher;
                 return dispatcher;
@@ -57,11 +59,9 @@ namespace Chatter.CQRS
             throw new KeyNotFoundException($"No {typeof(IDispatchMessages).Name} exists for type '{typeof(TMessage).Name}'.");
         }
 
-        internal virtual bool TryGetDispatcherByImplementedInterface([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type messageType, out IDispatchMessages dispatcher)
+        internal virtual bool TryGetDispatcherByImplementedInterface(Type[] implementedInterfaces, out IDispatchMessages dispatcher)
         {
-            var interfaces = messageType.GetTypeInfo().ImplementedInterfaces;
-
-            foreach (var i in interfaces)
+            foreach (var i in implementedInterfaces)
             {
                 if (_dispatchers.TryGetValue(i, out dispatcher))
                 {
@@ -71,6 +71,16 @@ namespace Chatter.CQRS
 
             dispatcher = null;
             return false;
+        }
+
+        // INVARIANT: this process-wide cache holds only the message type's interfaces, in GetInterfaces order, and
+        // never a dispatcher or a matched dispatch type. Each provider walks the list against its own _dispatchers,
+        // so providers with different dispatcher sets select independently. Pinned by
+        // MustSelectFromEachProvidersOwnDispatchersWhenProvidersShareAMessageType; caching the dispatch type the
+        // first provider matched turns it red.
+        private static class ImplementedInterfaces<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>
+        {
+            internal static readonly Type[] All = typeof(TMessage).GetInterfaces();
         }
     }
 }
