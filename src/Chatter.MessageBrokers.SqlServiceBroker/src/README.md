@@ -216,6 +216,8 @@ Service names are single identifiers and are never split on dots, so a URL-shape
 | `EndDialogConversationCommand` | `END CONVERSATION ... [WITH ERROR = ... DESCRIPTION = ...] [WITH CLEANUP]` | Sender after each dispatch when `EndConversationAfterDispatch` is on; receiver on acknowledge, deadletter, `EndDialog` and every discarded message. |
 | `ReceiveMessageFromQueueCommand` | `WAITFOR (RECEIVE TOP(1) ... FROM <queue>) [, TIMEOUT ...]` | Receiver, to take the next message. |
 
+The Sender sends each outbound message in one batch: `BEGIN DIALOG`, `SEND` and, when `EndConversationAfterDispatch` is on, `END CONVERSATION`. If a statement fails, the statements after it do not run.
+
 ### Inspecting the dead-letter queue
 
 Deadlettered messages wait on the dead-letter queue until you read them. With compression on (the default), decompress the body to see the Chatter envelope as JSON:
