@@ -71,17 +71,16 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Sending
                     brokeredMessage.MessageContext.TryGetValue(SSBMessageContext.ServiceContractName, out var contextServiceContractName);
                     brokeredMessage.MessageContext.TryGetValue(SSBMessageContext.MessageTypeName, out var contextMessageTypeName);
 
-                    var conversationHandle = await BeginConversation(connection, transaction, brokeredMessage, contextInitiatorService, contextServiceContractName).ConfigureAwait(false);
+                    using var batch = CreateSendBatch(connection, transaction, brokeredMessage, contextInitiatorService, contextServiceContractName, (string)contextMessageTypeName);
+                    await batch.ExecuteNonQueryAsync().ConfigureAwait(false);
+                    var conversationHandle = (Guid)batch.Parameters["@conversationHandle"].Value;
                     _logger.ConversationBegun();
                     _logger.ConversationDetails(conversationHandle, Convert.ToString(contextInitiatorService), Convert.ToString(contextServiceContractName));
-
-                    await SendMessageOnConversation(connection, transaction, brokeredMessage, (string)contextMessageTypeName, conversationHandle).ConfigureAwait(false);
                     _logger.MessageSentOnConversation();
                     _logger.SentMessageDetails(conversationHandle, Convert.ToString(contextMessageTypeName));
 
                     if (_options.EndConversationAfterDispatch)
                     {
-                        await EndConversation(connection, transaction, conversationHandle).ConfigureAwait(false);
                         _logger.ConversationEnded(conversationHandle);
                     }
                 }
@@ -117,10 +116,12 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Sending
             }
         }
 
-        private Task EndConversation(SqlConnection connection, SqlTransaction transaction, Guid conversationHandle)
-            => new EndDialogConversationCommand(connection, conversationHandle, enableCleanup: _options.CleanupOnEndConversation, transaction: transaction).ExecuteAsync();
-
-        private Task SendMessageOnConversation(SqlConnection connection, SqlTransaction transaction, OutboundBrokeredMessage brokeredMessage, string messageTypeName, Guid newConvHandle)
+        /// <summary>
+        /// Builds the one batch that dispatches a message: BEGIN DIALOG, SEND and, when
+        /// <see cref="SqlServiceBrokerOptions.EndConversationAfterDispatch"/> is on, END CONVERSATION. The dialog
+        /// handle flows between the statements through the <c>@conversationHandle</c> output parameter.
+        /// </summary>
+        internal SqlCommand CreateSendBatch(SqlConnection connection, SqlTransaction transaction, OutboundBrokeredMessage brokeredMessage, object initiatorService, object serviceContractName, string messageTypeName)
         {
             byte[] message = brokeredMessage.Body;
             if (messageTypeName == ServicesMessageTypes.ChatterBrokeredMessageType)
@@ -129,11 +130,37 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Sending
                 message = bodyConverter.Convert(brokeredMessage);
             }
 
-            return new SendOnConversationCommand(connection, newConvHandle, message, transaction, _options.CompressMessageBody, messageTypeName).ExecuteAsync();
+            var batch = CreateBeginDialogConversationCommand(connection, transaction, brokeredMessage, initiatorService, serviceContractName).Create();
+            AppendStatement(batch, new SendOnConversationCommand(connection, default, message, transaction, _options.CompressMessageBody, messageTypeName).Create());
+            if (_options.EndConversationAfterDispatch)
+            {
+                AppendStatement(batch, new EndDialogConversationCommand(connection, enableCleanup: _options.CleanupOnEndConversation, transaction: transaction).Create());
+            }
+
+            return batch;
         }
 
-        private Task<Guid> BeginConversation(SqlConnection connection, SqlTransaction transaction, OutboundBrokeredMessage brokeredMessage, object initiatorService, object serviceContractName)
-            => CreateBeginDialogConversationCommand(connection, transaction, brokeredMessage, initiatorService, serviceContractName).ExecuteAsync();
+        // INVARIANT: a statement that fails without aborting the batch (such as SEND error 8431) stops it, so
+        // no later statement runs, as when each statement ran as its own command. Pinned by
+        // Integration.SsbSendRoundTripCountTests.AFailedSendStopsTheBatchBeforeItEndsTheConversation
+        // (Docker-gated; SKIPPED when Docker is absent), which removing the IF @@ERROR guard reddens.
+        private static void AppendStatement(SqlCommand batch, SqlCommand statement)
+        {
+            using (statement)
+            {
+                batch.CommandText += " IF @@ERROR <> 0 RETURN; " + statement.CommandText;
+                var parameters = new SqlParameter[statement.Parameters.Count];
+                statement.Parameters.CopyTo(parameters, 0);
+                statement.Parameters.Clear();
+                foreach (var parameter in parameters)
+                {
+                    if (parameter.ParameterName != "@conversationHandle")
+                    {
+                        batch.Parameters.Add(parameter);
+                    }
+                }
+            }
+        }
 
         /// <summary>
         /// Builds the <see cref="BeginDialogConversationCommand"/> a dispatch begins its dialog with. Construction only —

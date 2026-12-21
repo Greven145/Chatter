@@ -377,10 +377,9 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Tests.Sending.UsingSqlServiceB
         //     post-dispose State stays Closed and ConnectionString remains settable without throwing), so
         //     there is no unit-reachable assertion that proves Dispose ran on the fail-fast path. The
         //     dispose contract is reachable only once the connection is actually opened (live SQL).
-        //   * Begin -> Send -> End Dialog command SEQUENCING on a successful dispatch (each step runs
-        //     ExecuteNonQueryAsync). The SQL SHAPE of each command is already pinned at the Scripts level
-        //     (UsingBeginDialogConversationCommand / UsingSendOnConversationCommand /
-        //     UsingEndDialogConversationCommand .Create()).
+        //   * Executing the Begin -> Send -> End Dialog batch on a successful dispatch. The batch SQL is pinned
+        //     by WhenPinningExactSql in this folder; its one-round-trip execution by
+        //     Integration.SsbSendRoundTripCountTests.
         //   * EndConversationAfterDispatch gate firing an actual End Dialog (loop-body, post-Begin):
         //     the End-Dialog call at line 82 is only reached after BeginConversation's live
         //     ExecuteNonQueryAsync succeeds; unreachable at unit scope.
