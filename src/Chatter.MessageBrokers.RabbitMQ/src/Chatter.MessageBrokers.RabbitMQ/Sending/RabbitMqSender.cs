@@ -76,7 +76,7 @@ namespace Chatter.MessageBrokers.RabbitMQ.Sending
             }
 
             var (exchange, routingKey) = ResolveAddress(brokeredMessage);
-            _logger.LogTrace("Publishing brokered message to exchange '{exchange}' with routing key '{routingKey}'.", exchange, routingKey);
+            _logger.PublishingBrokeredMessage(exchange, routingKey);
 
             // The SINGLE translation contract owns every core<->AMQP field mapping for the send boundary: native
             // frame fields (MessageId / ContentType / CorrelationId), the TTL->Expiration lift with the

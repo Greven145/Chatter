@@ -474,7 +474,7 @@ namespace Chatter.MessageBrokers.RabbitMQ.Receiving
 
             if (!TryGetReceivedMessage(context, out var received))
             {
-                _logger.LogTrace("No {receivedMessage} contained in context; nothing to acknowledge.", nameof(ReceivedMessage));
+                _logger.NothingToAcknowledge(nameof(ReceivedMessage));
                 return Task.FromResult(SettlementResult.Failed(_noCarriedDeliveryReason));
             }
 
@@ -497,7 +497,7 @@ namespace Chatter.MessageBrokers.RabbitMQ.Receiving
 
             if (!TryGetReceivedMessage(context, out var received))
             {
-                _logger.LogTrace("No {receivedMessage} contained in context; nothing to negatively acknowledge.", nameof(ReceivedMessage));
+                _logger.NothingToNegativelyAcknowledge(nameof(ReceivedMessage));
                 return Task.FromResult(SettlementResult.Failed(_noCarriedDeliveryReason));
             }
 
@@ -570,7 +570,7 @@ namespace Chatter.MessageBrokers.RabbitMQ.Receiving
 
             if (!TryGetReceivedMessage(context, out var received))
             {
-                _logger.LogTrace("No {receivedMessage} contained in context; nothing to deadletter.", nameof(ReceivedMessage));
+                _logger.NothingToDeadletter(nameof(ReceivedMessage));
                 return SettlementResult.Failed(_noCarriedDeliveryReason);
             }
 
@@ -664,8 +664,7 @@ namespace Chatter.MessageBrokers.RabbitMQ.Receiving
             {
                 if (received.ChannelEpoch != currentEpoch)
                 {
-                    _logger.LogTrace("Skipping settlement of delivery tag {deliveryTag}: carried epoch {carriedEpoch} no longer matches current channel epoch {currentEpoch}; broker will redeliver.",
-                        received.DeliveryTag, received.ChannelEpoch, currentEpoch);
+                    _logger.SettlementSkippedForStaleChannelEpoch(received.DeliveryTag, received.ChannelEpoch, currentEpoch);
                     // The settlement was ATTEMPTED and did not happen, so it is Failed — not NotRequired. The
                     // delivery tag is meaningless on the recycled channel and the broker redelivers the original,
                     // so the receiver reports a failed receive and does not retry the settlement.

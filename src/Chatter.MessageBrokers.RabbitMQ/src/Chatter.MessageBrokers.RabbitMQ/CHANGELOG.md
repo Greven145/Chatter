@@ -15,6 +15,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 
 - The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
 - Call `Chatter.MessageBrokers.SourceGenerated.GeneratedReceiverRegistration.RegisterAll` before `AddRabbitMq`. `AddRabbitMq` reads the Receivers registered when it is called, so it does not see Receivers registered after it (#574).
+- The package logs through source-generated logging methods. Each log record now carries an event name, the name of its logging method (for example `PublishingBrokeredMessage`), and a stable non-zero event id derived from that name. The message text and log levels are unchanged.
 
 ## [0.6.2] - 2026-09-28
 
