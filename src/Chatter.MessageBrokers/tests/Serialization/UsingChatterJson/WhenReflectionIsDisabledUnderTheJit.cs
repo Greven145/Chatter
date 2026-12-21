@@ -17,15 +17,27 @@ namespace Chatter.MessageBrokers.Tests.Serialization.UsingChatterJson
     public partial class WhenReflectionIsDisabledUnderTheJit
     {
         private const string ProbeArg = "trimmed-jit-probe";
+        private const string NoDynamicCodeProbeArg = "no-dynamic-code-probe";
 
         public class DeclaredDto { public string Name { get; set; } }
         public class UndeclaredDto { public string Name { get; set; } }
+        public enum ProbeStatus { Open, Closed }
+        public class EnumDto { public ProbeStatus Status { get; set; } public ProbeStatus? Nullable { get; set; } }
 
         [JsonSerializable(typeof(DeclaredDto))]
         private partial class ProbeJsonContext : JsonSerializerContext { }
 
         public static int Main(string[] args)
         {
+            if (args is [NoDynamicCodeProbeArg])
+            {
+                Console.WriteLine(ChatterJson.Options.GetConverter(typeof(ProbeStatus)) is JsonConverter<ProbeStatus>);
+                Console.WriteLine(ChatterJson.Serialize(new EnumDto { Status = ProbeStatus.Closed, Nullable = ProbeStatus.Closed }));
+                var dto = ChatterJson.Deserialize<EnumDto>("{\"Status\":\"closed\",\"Nullable\":1}");
+                Console.WriteLine($"{dto.Status} {dto.Nullable}");
+                return 0;
+            }
+
             if (args is not [ProbeArg]) return 0;
 
             new ServiceCollection().AddChatterCqrs(new ConfigurationBuilder().Build(), typeof(IMessage).Assembly)
@@ -40,23 +52,39 @@ namespace Chatter.MessageBrokers.Tests.Serialization.UsingChatterJson
         [Fact]
         public void MustUseSourceGeneratedMetadataOnly()
         {
+            var output = RunProbe("System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault", ProbeArg);
+
+            output.Should().HaveCount(2);
+            output[0].Should().Be("declared");
+            output[1].Should().Contain(nameof(UndeclaredDto), "an undeclared type must fail, not fall back to reflection");
+        }
+
+        // Native AOT cannot construct a typed converter per enum, so the factory falls back to one boxed converter.
+        [Fact]
+        public void MustReadEnumsLenientlyWithoutDynamicCode()
+        {
+            var output = RunProbe("System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported", NoDynamicCodeProbeArg);
+
+            output.Should().Equal("False", "{\"Status\":1,\"Nullable\":1}", "Closed Closed");
+        }
+
+        private static string[] RunProbe(string disabledSwitch, string probeArg)
+        {
             var dll = typeof(WhenReflectionIsDisabledUnderTheJit).Assembly.Location;
             var config = JsonNode.Parse(File.ReadAllText(Path.ChangeExtension(dll, ".runtimeconfig.json")));
             config["runtimeOptions"]["configProperties"] ??= new JsonObject();
-            config["runtimeOptions"]["configProperties"]["System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault"] = false;
+            config["runtimeOptions"]["configProperties"][disabledSwitch] = false;
             var runtimeConfig = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.runtimeconfig.json");
             File.WriteAllText(runtimeConfig, config.ToJsonString());
 
             try
             {
-                using var probe = Process.Start(new ProcessStartInfo("dotnet", ["exec", "--runtimeconfig", runtimeConfig, dll, ProbeArg]) { RedirectStandardOutput = true, RedirectStandardError = true });
+                using var probe = Process.Start(new ProcessStartInfo("dotnet", ["exec", "--runtimeconfig", runtimeConfig, dll, probeArg]) { RedirectStandardOutput = true, RedirectStandardError = true });
                 var output = probe.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
                 probe.WaitForExit();
 
                 probe.ExitCode.Should().Be(0, probe.StandardError.ReadToEnd());
-                output.Should().HaveCount(2);
-                output[0].Should().Be("declared");
-                output[1].Should().Contain(nameof(UndeclaredDto), "an undeclared type must fail, not fall back to reflection");
+                return output;
             }
             finally
             {
