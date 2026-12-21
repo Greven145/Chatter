@@ -98,7 +98,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
                     }
 
                     await _renewAsync(renewalToken).ConfigureAwait(false);
-                    _logger.LogTrace($"Renewed Azure Service Bus lock for {_description}");
+                    _logger.LockRenewed(_description);
                 }
             }
             catch (OperationCanceledException) when (renewalToken.IsCancellationRequested)
@@ -110,12 +110,12 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
             {
                 // The lock was lost out from under the renewal loop. The receive path observes the same loss on its
                 // next receive and releases there; the loop simply stops renewing.
-                _logger.LogTrace(sbe, $"Azure Service Bus lock lost during renewal for {_description}; stopping renewal");
+                _logger.LockLostDuringRenewal(sbe, _description);
             }
             catch (ObjectDisposedException ode)
             {
                 // The receiver was closed concurrently with renewal. Stop renewing; the release path owns teardown.
-                _logger.LogTrace(ode, $"Azure Service Bus receiver disposed during renewal for {_description}; stopping renewal");
+                _logger.ReceiverDisposedDuringRenewal(ode, _description);
             }
         }
 

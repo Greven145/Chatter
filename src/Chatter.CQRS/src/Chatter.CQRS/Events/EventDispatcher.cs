@@ -83,11 +83,7 @@ namespace Chatter.CQRS.Events
                 {
                     await handler.Handle(message, messageHandlerContext).ConfigureAwait(false);
 
-                    // INVARIANT: the guard stays inside the loop so the trace is still written once per handler.
-                    if (_logger.IsEnabled(LogLevel.Trace))
-                    {
-                        _logger.LogTrace("Invoked event handler for '{MessageType}'.", MessageTypeNames<TMessage>.Display);
-                    }
+                    _logger.EventHandlerInvoked(MessageTypeNames<TMessage>.Display);
                 }
             }
             // INVARIANT: exactly one frame logs a dispatch fault: this one on the diagnostics-off path, the diagnostics
@@ -158,11 +154,11 @@ namespace Chatter.CQRS.Events
             // which goes red when this condition is replaced by a bare `fault is OperationCanceledException`. Rationale: ADR-0040.
             if (CallerRequestedCancellation.Explains(fault, messageHandlerContext))
             {
-                _logger.LogDebug(fault, "Dispatch of event '{MessageType}' was cancelled by the caller.", MessageTypeNames<TMessage>.Name);
+                _logger.EventDispatchCancelled(fault, MessageTypeNames<TMessage>.Name);
                 return false;
             }
 
-            _logger.LogError(fault, "Error dispatching event of type '{MessageType}'.", MessageTypeNames<TMessage>.Name);
+            _logger.EventDispatchFailed(fault, MessageTypeNames<TMessage>.Name);
             return true;
         }
 

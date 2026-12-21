@@ -350,9 +350,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
             // attribute — one document can violate several contract facts at once — so this is the only channel
             // carrying WHICH facts it violated, and the only channel of any kind for a meter-less application. It
             // carries no exception because nothing threw: the verdict came from the document's own bytes.
-            _log.Error(exception: null,
-                       "The Cosmos Outbox Relay marked an Outbox Document undeliverable and stopped republishing it. {Violation}",
-                       verification.ViolationMessage);
+            _log.Write(static (logger, violation) => logger.OutboxDocumentUndeliverable(null, violation), verification.ViolationMessage);
 
             // The give-up stamp IS evidence the confirmation path is up: the same single write, at the same status
             // path, under the same recovered partition key, that a delivered stamp performs. It cannot lift a

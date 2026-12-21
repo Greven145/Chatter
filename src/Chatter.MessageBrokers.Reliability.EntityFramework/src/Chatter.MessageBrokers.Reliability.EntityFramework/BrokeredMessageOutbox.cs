@@ -460,11 +460,11 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                 BatchId = transactionId
             };
 
-            _logger.LogTrace($"Outbox message created. MessageId: '{outboxMessage.MessageId}', BatchId: {outboxMessage.BatchId}");
+            _logger.OutboxMessageCreated(outboxMessage.MessageId ?? string.Empty, outboxMessage.BatchId);
 
             await outbox.AddAsync(outboxMessage, cancellationToken).ConfigureAwait(false);
 
-            _logger.LogTrace($"Outbox message added to outbox. MessageId: '{outboxMessage.MessageId}', BatchId: {outboxMessage.BatchId}");
+            _logger.OutboxMessageAdded(outboxMessage.MessageId ?? string.Empty, outboxMessage.BatchId);
         }
 
         async Task IUnitOfWork.ExecuteAsync(Func<CancellationToken, Task> operation, TransactionContext transactionContext, CancellationToken cancellationToken)
@@ -495,13 +495,13 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                                 var rows = await sql.QueryAsync($"WHERE {sql.Column(key)} = {sql.Parameter(key, entry.Property(key).CurrentValue)}", null, cancellationToken).ConfigureAwait(false);
                                 if (rows.Count == 0)
                                 {
-                                    _logger.LogWarning(ce, "Conflicted outbox message row was deleted from the outbox, nothing to resync");
+                                    _logger.ConflictedOutboxMessageDeleted(ce);
                                     continue;
                                 }
 
                                 processedTime = rows[0][nameof(OutboxMessage.ProcessedFromOutboxAtUtc)];
                                 messageId = rows[0][nameof(OutboxMessage.Id)];
-                                _logger.LogWarning(ce, $"Outbox message with id '{messageId}' was already processed at '{processedTime}'");
+                                _logger.ConflictedOutboxMessageAlreadyProcessed(ce, Convert.ToString(messageId), Convert.ToString(processedTime));
 
                                 foreach (var column in rows[0])
                                 {
@@ -514,21 +514,21 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                             var dbVal = await entry.GetDatabaseValuesAsync(cancellationToken).ConfigureAwait(false);
                             if (dbVal is null)
                             {
-                                _logger.LogWarning(ce, "Conflicted outbox message row was deleted from the outbox, nothing to resync");
+                                _logger.ConflictedOutboxMessageDeleted(ce);
                                 continue;
                             }
 
                             processedTime = dbVal[nameof(OutboxMessage.ProcessedFromOutboxAtUtc)];
                             messageId = dbVal[nameof(OutboxMessage.Id)];
 
-                            _logger.LogWarning(ce, $"Outbox message with id '{messageId}' was already processed at '{processedTime}'");
+                            _logger.ConflictedOutboxMessageAlreadyProcessed(ce, Convert.ToString(messageId), Convert.ToString(processedTime));
 
                             entry.OriginalValues.SetValues(dbVal);
                             entry.State = EntityState.Unchanged;
                         }
                         catch (Exception compensationFailure)
                         {
-                            _logger.LogWarning(compensationFailure, "Failed to resync a conflicted outbox message after a concurrency conflict; reporting the concurrency conflict instead");
+                            _logger.ConflictedOutboxMessageResyncFailed(compensationFailure);
                         }
                     }
                 }

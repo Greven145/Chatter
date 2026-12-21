@@ -40,7 +40,7 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
         {
             if (!IsRetentionConfigured)
             {
-                _logger.LogInformation($"Reliability retention is disabled for {typeof(TContext).Name}; no inbox or outbox rows will be purged.");
+                _logger.RetentionDisabled(typeof(TContext).Name);
                 return;
             }
 
@@ -52,7 +52,7 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
             // whether the first one lands on the startup path.
             await Task.Yield();
 
-            _logger.LogInformation($"Reliability retention purge is starting for {typeof(TContext).Name}.");
+            _logger.RetentionPurgeStarting(typeof(TContext).Name);
 
             while (!stoppingToken.IsCancellationRequested)
             {
@@ -81,7 +81,7 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                     // maps neither entity - retention is opt-in and the entity configurations are applied by the
                     // consumer - throws on every pass, and that must degrade to a logged error rather than take the
                     // application down at startup.
-                    _logger.LogError(purgeFailure, $"Reliability retention purge failed for {typeof(TContext).Name}; the next pass will retry.");
+                    _logger.RetentionPurgeFailed(purgeFailure, typeof(TContext).Name);
                 }
 
                 try
@@ -94,7 +94,7 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                 }
             }
 
-            _logger.LogInformation($"Reliability retention purge is stopping for {typeof(TContext).Name}.");
+            _logger.RetentionPurgeStopping(typeof(TContext).Name);
         }
 
         /// <summary>
@@ -175,7 +175,7 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                         cancellationToken)
                     .ConfigureAwait(false);
 
-                _logger.LogDebug($"Purged {purgedMarkers} inbox markers received before '{inboxCutoffUtc:O}'.");
+                _logger.InboxMarkersPurged(purgedMarkers, inboxCutoffUtc);
             }
 
             if (_options.ProcessedOutboxRetention.HasValue)
@@ -190,7 +190,7 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                         cancellationToken)
                     .ConfigureAwait(false);
 
-                _logger.LogDebug($"Purged {purgedMessages} outbox messages processed before '{outboxCutoffUtc:O}'.");
+                _logger.OutboxMessagesPurged(purgedMessages, outboxCutoffUtc);
             }
         }
 

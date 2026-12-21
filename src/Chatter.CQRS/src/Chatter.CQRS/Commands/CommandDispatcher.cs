@@ -62,19 +62,13 @@ namespace Chatter.CQRS.Commands
 
                 if (pipeline == null)
                 {
-                    if (_logger.IsEnabled(LogLevel.Trace))
-                    {
-                        _logger.LogTrace("No command behavior pipeline found. Executing message handler for '{MessageType}'.", MessageTypeNames<TMessage>.Display);
-                    }
+                    _logger.ExecutingCommandHandlerWithoutPipeline(MessageTypeNames<TMessage>.Display);
 
                     await handler.Handle(message, messageHandlerContext).ConfigureAwait(false);
                     return;
                 }
 
-                if (_logger.IsEnabled(LogLevel.Trace))
-                {
-                    _logger.LogTrace("Executing command behavior pipeline for '{MessageType}'.", MessageTypeNames<TMessage>.Display);
-                }
+                _logger.ExecutingCommandBehaviorPipeline(MessageTypeNames<TMessage>.Display);
 
                 await pipeline.Execute(message, messageHandlerContext, handler).ConfigureAwait(false);
             }
@@ -147,11 +141,11 @@ namespace Chatter.CQRS.Commands
             // which goes red when this condition is replaced by a bare `fault is OperationCanceledException`. Rationale: ADR-0040.
             if (CallerRequestedCancellation.Explains(fault, messageHandlerContext))
             {
-                _logger.LogDebug(fault, "Dispatch of command '{MessageType}' was cancelled by the caller.", MessageTypeNames<TMessage>.Name);
+                _logger.CommandDispatchCancelled(fault, MessageTypeNames<TMessage>.Name);
                 return false;
             }
 
-            _logger.LogError(fault, "Error dispatching command of type '{MessageType}'.", MessageTypeNames<TMessage>.Name);
+            _logger.CommandDispatchFailed(fault, MessageTypeNames<TMessage>.Name);
             return true;
         }
 

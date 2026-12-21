@@ -54,7 +54,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
             }
             catch (Exception e)
             {
-                _logger.LogWarning(e, $"Error creating body converter for content type '{message.ContentType}'. Defaulting to {nameof(JsonBodyConverter)}.");
+                _logger.BodyConverterCreationFailed(e, message.ContentType ?? string.Empty);
             }
             finally
             {

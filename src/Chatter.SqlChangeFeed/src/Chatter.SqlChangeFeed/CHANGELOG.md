@@ -16,6 +16,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 - **`UseChangeFeedSqlMigrations<TRowChangedData>` and `UseChangeFeedSqlMigrationsAsync<TRowChangedData>` now constrain `TRowChangedData` to `class, IMessage, new()`**, the same constraint `AddSqlChangeFeed<TRowChangedData>` and `ISqlDependencyManager<TRowChangedData>` have. A row type that does not meet it already failed at runtime, so every call that worked before still compiles and works. **This is a breaking change** for your own generic method that calls either one without the constraint, which no longer compiles. To migrate, add `where T : class, IMessage, new()` to that method.
 - The `Type`-based `AddSqlChangeFeed`, `UseChangeFeedSqlMigrations` and `UseChangeFeedSqlMigrationsAsync` overloads carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`. A trimmed or Native AOT app that calls them gets IL2026 or IL3050 build warnings. Use the generic overloads there.
 - The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
+- The package logs through source-generated logging methods. Each log record now carries an event name, the name of its logging method (for example `FinishedProcessingChanges`), and a stable non-zero event id derived from that name. The message text and log levels are unchanged.
 
 ## [0.16.1] - 2026-10-17
 

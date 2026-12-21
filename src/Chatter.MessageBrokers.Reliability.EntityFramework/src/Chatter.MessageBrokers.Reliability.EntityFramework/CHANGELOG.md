@@ -15,6 +15,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 ### Changed
 
 - The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
+- The Inbox, Outbox, unit of work and retention purge log through source-generated logging methods. Each log record now carries an event name, the name of its logging method (for example `UnitOfWorkFailed`), and a stable non-zero event id derived from that name. Messages that were built as plain text now carry their values as structured properties, such as `MessageId`, `TransactionId` and `Context`, and are not built when their level is disabled. The message text and log levels are unchanged.
 
 ## [0.12.1] - 2026-09-24
 

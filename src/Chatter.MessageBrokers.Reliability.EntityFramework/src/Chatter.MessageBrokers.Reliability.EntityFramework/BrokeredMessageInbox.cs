@@ -96,14 +96,14 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
             var messageId = messageBrokerContext?.BrokeredMessage?.MessageId;
             if (string.IsNullOrWhiteSpace(messageId))
             {
-                _logger.LogDebug("Unable to receve message using inbox because message id is null or whitespace. Executing handler.");
+                _logger.InboxSkippedForMissingMessageId();
                 await handler().ConfigureAwait(false);
                 return;
             }
 
             var cancellationToken = messageBrokerContext.CancellationToken;
 
-            _logger.LogTrace($"Checking inbox for brokered message with message id '{messageId}'.");
+            _logger.CheckingInbox(messageId);
 
             // The equality this lookup - and HasBeenReceived below - applies is the MessageId column's COLLATION, not
             // an ordinal comparison, because both predicates are evaluated by the database. Recorded as an accepted
@@ -116,23 +116,27 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
 
             if (existingMarker != null && IsHandledWithinTheDeduplicationWindow(existingMarker))
             {
-                _logger.LogInformation($"Message with id '{messageId}' found in inbox. Message will not be handled.");
+                _logger.MessageFoundInInbox(messageId);
                 return;
             }
 
             if (existingMarker != null)
             {
-                _logger.LogInformation(existingMarker.ReceivedByInboxAtUtc.HasValue
-                    ? $"Message with id '{messageId}' was found in the inbox but was received before the "
-                      + $"deduplication window of '{_retentionOptions.InboxDeduplicationWindow}'. Message will be handled again."
-                    : $"Message with id '{messageId}' was found in the inbox as a claim no handler completed. Message will be handled again.");
+                if (existingMarker.ReceivedByInboxAtUtc.HasValue)
+                {
+                    _logger.MessageFoundInInboxOutsideDeduplicationWindow(messageId, _retentionOptions.InboxDeduplicationWindow.ToString());
+                }
+                else
+                {
+                    _logger.UncompletedInboxClaimFound(messageId);
+                }
             }
 
             var claim = await ClaimMessageIdAsync(messageId, existingMarker, cancellationToken).ConfigureAwait(false);
 
-            _logger.LogDebug("Executing message handler from inbox");
+            _logger.ExecutingInboxHandler();
             await handler().ConfigureAwait(false);
-            _logger.LogDebug("Message handler executed successfully from inbox");
+            _logger.InboxHandlerExecuted();
 
             // INVARIANT: the handled time is written and FLUSHED here, after the handler returned, so the only
             // record that the handler finished lives in the transaction rather than in this object. Staging the
@@ -157,7 +161,10 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
             claim.ReceivedByInboxAtUtc = DateTime.UtcNow;
             var stamp = _inbox.Update(claim);
             stamp.OriginalValues[nameof(InboxMessage.ReceivedByInboxAtUtc)] = null;
-            _logger.LogTrace($"Stamping the inbox claim on message id '{messageId}' as handled at '{claim.ReceivedByInboxAtUtc}'.");
+            if (_logger.IsEnabled(LogLevel.Trace))
+            {
+                _logger.StampingInboxClaim(messageId, claim.ReceivedByInboxAtUtc.ToString());
+            }
             await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -208,7 +215,7 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                     ReceivedByInboxAtUtc = null
                 };
 
-                _logger.LogTrace($"Claiming message id '{messageId}' in the inbox with no date received.");
+                _logger.ClaimingInboxMessageId(messageId);
                 await _inbox.AddAsync(claim, cancellationToken).ConfigureAwait(false);
             }
             else
@@ -216,7 +223,7 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                 claim = existingMarker;
                 claim.ReceivedByInboxAtUtc = null;
                 _context.Entry(claim).Property(m => m.ReceivedByInboxAtUtc).IsModified = true;
-                _logger.LogTrace($"Reclaiming message id '{messageId}' in the inbox with no date received.");
+                _logger.ReclaimingInboxMessageId(messageId);
             }
 
             await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
