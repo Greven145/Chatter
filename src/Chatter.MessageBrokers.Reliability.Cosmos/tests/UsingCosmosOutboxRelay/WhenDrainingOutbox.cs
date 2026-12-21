@@ -317,6 +317,26 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Tests.UsingCosmosOutboxRelay
         }
 
         [Fact]
+        public async Task MustRequestNoContentResponseOnTheDeliveredStamp()
+        {
+            var (provider, _) = RecordingProvider();
+            PatchItemRequestOptions stampOptions = null;
+            var container = new Mock<Container>();
+            container.Setup(c => c.PatchItemAsync<JsonElement>(
+                        It.IsAny<string>(), It.IsAny<PartitionKey>(), It.IsAny<IReadOnlyList<PatchOperation>>(),
+                        It.IsAny<PatchItemRequestOptions>(), It.IsAny<CancellationToken>()))
+                     .Callback<string, PartitionKey, IReadOnlyList<PatchOperation>, PatchItemRequestOptions, CancellationToken>(
+                        (_, _, _, options, _) => stampOptions = options)
+                     .ReturnsAsync(Mock.Of<ItemResponse<JsonElement>>());
+            var relay = new CosmosOutboxRelay(provider, BodyConverterFactory());
+
+            await relay.ProcessChangeAsync(OutboxDocument("msg-1", "orders", new { OrderId = 7 }, "tenant-1"), container.Object, PartitionKeyPath);
+
+            stampOptions.Should().NotBeNull();
+            stampOptions.EnableContentResponseOnWrite.Should().BeFalse("a Confirmation Receipt needs only the response, never the stamped document body");
+        }
+
+        [Fact]
         public async Task MustNotPatchAndMustPropagateWhenPublishThrows()
         {
             // Publish throws -> no patch issued, the exception propagates so the host does not checkpoint the change-feed

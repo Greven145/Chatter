@@ -10,6 +10,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 
 - This package does not run in a trimmed or Native AOT app, because the Azure Cosmos DB SDK fails at runtime when the app is trimmed (#576). `WithCosmosDocumentReliability`, `WithCosmosInbox` and `AddCosmosOutboxRelay` carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so a trimmed or Native AOT app that calls them gets IL2026 or IL3050 build warnings. An app that is not trimmed is unaffected.
 - The Cosmos Outbox Relay logs through source-generated logging methods. Each log record now carries an event name, the name of its logging method (for example `ChangeFeedFaulted`), and a stable non-zero event id derived from that name. The message text and log levels are unchanged, and a logging provider that throws is still contained.
+- The inbox marker and Outbox Document creates in the document-tier batch, the Standalone Inbox Gate's claim and completion writes, and the Outbox Relay's delivered and undeliverable stamps now ask Cosmos for no item body in the response. This lowers the request units and bandwidth of those writes. Writes that an application stages on the Atomic-Write Handle are unchanged.
 
 ## [0.9.1] - 2026-09-24
 

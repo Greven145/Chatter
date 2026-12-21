@@ -128,8 +128,8 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
             using Stream payload = BuildMarkerStream(marker, partitionKey);
 
             // Write-ahead claim. CreateItemStreamAsync returns a NON-throwing ResponseMessage — branch on the status code
-            // rather than catching CosmosException for the 409.
-            using (ResponseMessage create = await _container.CreateItemStreamAsync(payload, partitionKey, cancellationToken: cancellationToken).ConfigureAwait(false))
+            // rather than catching CosmosException for the 409. Only the status code is read, so Cosmos returns no body.
+            using (ResponseMessage create = await _container.CreateItemStreamAsync(payload, partitionKey, new ItemRequestOptions { EnableContentResponseOnWrite = false }, cancellationToken).ConfigureAwait(false))
             {
                 if (create.StatusCode == HttpStatusCode.Conflict)
                 {
@@ -177,7 +177,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
         private async Task CompleteClaim(string markerId, PartitionKey partitionKey, CancellationToken cancellationToken)
         {
             var completion = new[] { PatchOperation.Set("/" + CosmosInboxMarker.CompletedField, true) };
-            using ResponseMessage patch = await _container.PatchItemStreamAsync(markerId, partitionKey, completion, requestOptions: null, cancellationToken: cancellationToken).ConfigureAwait(false);
+            using ResponseMessage patch = await _container.PatchItemStreamAsync(markerId, partitionKey, completion, new PatchItemRequestOptions { EnableContentResponseOnWrite = false }, cancellationToken: cancellationToken).ConfigureAwait(false);
             patch.EnsureSuccessStatusCode();
         }
 

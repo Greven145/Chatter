@@ -55,6 +55,17 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Tests.UsingCosmosOutbox
         }
 
         [Fact]
+        public async Task MustRequestNoContentResponseOnTheStagedOutboxCreate()
+        {
+            var (outbox, _, _, batch) = Harness(new PartitionKey("tenant-1"), Array.AsReadOnly(new[] { "/tenantId" }));
+
+            await outbox.SendToOutbox(Message(), transactionContext: null);
+
+            batch.Verify(b => b.CreateItemStream(It.IsAny<Stream>(), It.Is<TransactionalBatchItemRequestOptions>(o => o != null && o.EnableContentResponseOnWrite == false)), Times.Once,
+                "the batch response is inspected for status codes only, never the outbox document body");
+        }
+
+        [Fact]
         public async Task MustStageOutboxDocumentWithReservedDiscriminatorAndPendingStatus()
         {
             var (outbox, _, staged, _) = Harness(new PartitionKey("tenant-1"), Array.AsReadOnly(new[] { "/tenantId" }));
