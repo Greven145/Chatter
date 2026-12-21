@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace Chatter.MessageBrokers.Recovery
 {
-    class RetryWithCircuitBreakerStrategy : IRecoveryStrategy
+    class RetryWithCircuitBreakerStrategy : IRecoveryStrategy, IStatefulRecoveryStrategy
     {
         private readonly RecoveryOptions _options;
         private readonly ICircuitBreaker _circuitBreaker;
@@ -27,6 +27,17 @@ namespace Chatter.MessageBrokers.Recovery
                 return _circuitBreaker.ExecuteAsync(_ =>
                 {
                     return action();
+                }, token);
+            }, token);
+        }
+
+        public Task<TResult> ExecuteAsync<TState, TResult>(Func<TState, Task<TResult>> action, TState state, CancellationToken token)
+        {
+            return _retry.ExecuteAsync(() =>
+            {
+                return _circuitBreaker.ExecuteAsync(_ =>
+                {
+                    return action(state);
                 }, token);
             }, token);
         }

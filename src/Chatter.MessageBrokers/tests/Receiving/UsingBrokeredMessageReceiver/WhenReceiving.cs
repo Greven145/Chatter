@@ -168,6 +168,34 @@ namespace Chatter.MessageBrokers.Tests.Receiving.UsingBrokeredMessageReceiver
             infraReceiver.CallLog.Should().NotContain(ReceiverCall.Deadletter);
         }
 
+        // A mock set up on the original overload only cannot implement the internal state overload, so every
+        // recovery call must reach it through the closure fallback for a full receive to complete.
+        [Fact]
+        public async Task MustDriveAFullReceiveThroughAMockSetUpOnlyOnTheOriginalOverload()
+        {
+            var infraReceiver = new InMemoryMessagingInfrastructureReceiver(expectedMessageCount: 1);
+            var dispatcher = new Mock<IReceivedMessageDispatcher>();
+            var recovery = PassThroughRecovery();
+            infraReceiver.Enqueue(BuildContext());
+
+            var sut = CreateSut(infraReceiver, dispatcher, recovery: recovery);
+
+            using var cts = new CancellationTokenSource();
+            var loop = Task.Run(() => sut.StartReceiver(BuildReceiverOptions(), cts.Token));
+
+            using var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await AwaitDrainedAsync(infraReceiver, watchdog.Token);
+            await WaitForDispositionAsync(infraReceiver, ReceiverCall.Ack, watchdog.Token);
+
+            cts.Cancel();
+            await loop;
+
+            recovery.Verify(r => r.ExecuteAsync(It.IsAny<Func<Task<MessageBrokerContext>>>(), It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+            recovery.Verify(r => r.ExecuteAsync(It.IsAny<Func<Task<bool>>>(), It.IsAny<CancellationToken>()), Times.Once);
+            recovery.Verify(r => r.ExecuteAsync(It.IsAny<Func<Task<SettlementResult>>>(), It.IsAny<CancellationToken>()), Times.Once);
+            infraReceiver.CallLog.Should().Contain(ReceiverCall.Ack);
+        }
+
         // ------------------------------------------------------------------ (b) handler failure + DeliveryCount < Max → Nack
 
         [Fact]
