@@ -11,14 +11,14 @@ namespace Chatter.CQRS
     /// </summary>
     public class MessageDispatcherProvider : IMessageDispatcherProvider
     {
-        private readonly ConcurrentDictionary<Type, IDispatchMessages> _dispatchers = new ConcurrentDictionary<Type, IDispatchMessages>();
+        private readonly Dictionary<Type, IDispatchMessages> _dispatchers = new Dictionary<Type, IDispatchMessages>();
         // INVARIANT: dispatchers resolved by walking implemented interfaces are memoized here and are never written
         // back to _dispatchers, which the interface walk itself reads. A resolved message type added to _dispatchers
         // would become a key a later message type could match, making dispatcher selection depend on resolution
         // history and on the unspecified order of TypeInfo.ImplementedInterfaces.
         // INVARIANT: this cache is per provider instance, never static. Both this provider and the IDispatchMessages
         // it holds are registered per scope, so a process-wide cache would dispatch through a disposed scope.
-        private readonly ConcurrentDictionary<Type, IDispatchMessages> _resolvedDispatchers = new ConcurrentDictionary<Type, IDispatchMessages>();
+        private readonly ConcurrentDictionary<Type, IDispatchMessages> _resolvedDispatchers = new ConcurrentDictionary<Type, IDispatchMessages>(1, 1);
 
         public MessageDispatcherProvider(IEnumerable<IDispatchMessages> providers)
         {
