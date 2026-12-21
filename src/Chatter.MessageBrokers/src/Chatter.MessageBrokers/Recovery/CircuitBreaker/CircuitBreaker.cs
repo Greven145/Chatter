@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
 {
-    public sealed class CircuitBreaker : ICircuitBreaker
+    public sealed class CircuitBreaker : ICircuitBreaker, IStatefulCircuitBreaker
     {
         private readonly TimeSpan _openToHalfOpenWaitTime;
         private readonly int _concurrentHalfOpenAttempts;
@@ -48,7 +48,10 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
         // It takes exactly one decision per call — the admission the store ISSUES — and reports every outcome
         // back against that same admission, so no await can invalidate either half: an admission is a decision
         // rather than an observation, and an outcome is evidence the store adjudicates rather than a command.
-        public async Task<TResult> ExecuteAsync<TResult>(Func<CircuitBreakerState, Task<TResult>> action, CancellationToken cancellationToken = default)
+        public Task<TResult> ExecuteAsync<TResult>(Func<CircuitBreakerState, Task<TResult>> action, CancellationToken cancellationToken = default)
+            => ((IStatefulCircuitBreaker)this).ExecuteAsync(static (s, a) => a(s), action, cancellationToken).AsTask();
+
+        async ValueTask<TResult> IStatefulCircuitBreaker.ExecuteAsync<TState, TResult>(Func<CircuitBreakerState, TState, Task<TResult>> action, TState state, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -63,7 +66,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
 
             if (admission.Verdict == CircuitBreakerVerdict.Trial)
             {
-                return await ExecuteTrialAsync(action, admission, cancellationToken);
+                return await ExecuteTrialAsync(action, state, admission, cancellationToken);
             }
 
             // A verdict is AUTHORIZED to run the action, never merely not-forbidden — the same positive
@@ -80,7 +83,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
 
             try
             {
-                return await action(admission.State);
+                return await action(admission.State, state);
             }
             catch (Exception ex)
             {
@@ -89,7 +92,8 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
             }
         }
 
-        private async Task<TResult> ExecuteTrialAsync<TResult>(Func<CircuitBreakerState, Task<TResult>> action,
+        private async ValueTask<TResult> ExecuteTrialAsync<TState, TResult>(Func<CircuitBreakerState, TState, Task<TResult>> action,
+                                                              TState state,
                                                               CircuitBreakerAdmission admission,
                                                               CancellationToken cancellationToken)
         {
@@ -98,7 +102,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
 
             try
             {
-                var context = await action(admission.State);
+                var context = await action(admission.State, state);
                 await ReportSuccessAsync(admission, cancellationToken);
                 return context;
             }

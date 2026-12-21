@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace Chatter.MessageBrokers.Recovery.Retry
 {
-    class RetryStrategy : IRetryStrategy
+    class RetryStrategy : IRetryStrategy, IStatefulRetryStrategy
     {
         private readonly RecoveryOptions _options;
         private readonly IRetryDelayStrategy _delayedRecovery;
@@ -22,7 +22,10 @@ namespace Chatter.MessageBrokers.Recovery.Retry
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
-        public async Task<TResult> ExecuteAsync<TResult>(Func<Task<TResult>> action, CancellationToken cancellationToken = default)
+        public Task<TResult> ExecuteAsync<TResult>(Func<Task<TResult>> action, CancellationToken cancellationToken = default)
+            => ExecuteAsync(static a => new ValueTask<TResult>(a()), action, cancellationToken).AsTask();
+
+        public async ValueTask<TResult> ExecuteAsync<TState, TResult>(Func<TState, ValueTask<TResult>> action, TState state, CancellationToken cancellationToken)
         {
             int attempts = 1;
 
@@ -32,7 +35,7 @@ namespace Chatter.MessageBrokers.Recovery.Retry
 
                 try
                 {
-                    return await action();
+                    return await action(state);
                 }
                 catch (CircuitBreakerOpenException e)
                 {

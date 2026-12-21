@@ -60,6 +60,32 @@ namespace Chatter.MessageBrokers.Tests.Recovery.UsingRetryWithCircuitBreakerStra
         }
 
         [Fact]
+        public async Task MustRouteTheStateOverloadThroughCustomCollaborators()
+        {
+            using var cts = new CancellationTokenSource();
+
+            var result = await ((IStatefulRecoveryStrategy)_sut).ExecuteAsync(static s => Task.FromResult(s), 7, cts.Token);
+
+            result.Should().Be(7);
+            _retry.Verify(r => r.ExecuteAsync(It.IsAny<Func<Task<int>>>(), cts.Token), Times.Once);
+            _circuitBreaker.Verify(c => c.ExecuteAsync(It.IsAny<Func<CircuitBreakerState, Task<int>>>(), cts.Token), Times.Once);
+        }
+
+        [Fact]
+        public async Task MustRouteTheStateOverloadThroughACustomCircuitBreakerBesideTheBuiltInRetry()
+        {
+            var retry = new RetryStrategy(New.MessageBrokers().Recovery().RecoveryOptions().Creation,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<RetryStrategy>.Instance, new NoDelayRetry(),
+                new RetryExceptionEvaluator(Array.Empty<IRetryExceptionPredicatesProvider>()));
+            var sut = new RetryWithCircuitBreakerStrategy(null, _circuitBreaker.Object, retry);
+
+            var result = await ((IStatefulRecoveryStrategy)sut).ExecuteAsync(static s => Task.FromResult(s), 7, CancellationToken.None);
+
+            result.Should().Be(7);
+            _circuitBreaker.Verify(c => c.ExecuteAsync(It.IsAny<Func<CircuitBreakerState, Task<int>>>(), CancellationToken.None), Times.Once);
+        }
+
+        [Fact]
         public void MustNotThrowWhenConstructedWithNullOptions()
             => FluentActions.Invoking(() => new RetryWithCircuitBreakerStrategy(null, _circuitBreaker.Object, _retry.Object))
                 .Should().NotThrow();

@@ -8,6 +8,6 @@ namespace Chatter.MessageBrokers.Recovery
     // closure through IRecoveryStrategy for any strategy that does not implement it.
     internal interface IStatefulRecoveryStrategy
     {
-        Task<TResult> ExecuteAsync<TState, TResult>(Func<TState, Task<TResult>> action, TState state, CancellationToken token);
+        ValueTask<TResult> ExecuteAsync<TState, TResult>(Func<TState, Task<TResult>> action, TState state, CancellationToken token);
     }
 }

@@ -21,25 +21,19 @@ namespace Chatter.MessageBrokers.Recovery
         }
 
         public Task<TResult> ExecuteAsync<TResult>(Func<Task<TResult>> action, CancellationToken token)
-        {
-            return _retry.ExecuteAsync(() =>
-            {
-                return _circuitBreaker.ExecuteAsync(_ =>
-                {
-                    return action();
-                }, token);
-            }, token);
-        }
+            => ExecuteAsync(static a => a(), action, token).AsTask();
 
-        public Task<TResult> ExecuteAsync<TState, TResult>(Func<TState, Task<TResult>> action, TState state, CancellationToken token)
-        {
-            return _retry.ExecuteAsync(() =>
-            {
-                return _circuitBreaker.ExecuteAsync(_ =>
-                {
-                    return action(state);
-                }, token);
-            }, token);
-        }
+        // Closure-free only when BOTH collaborators are the built-in ones; a custom retry strategy or circuit breaker
+        // is called through its public interface, exactly as before.
+        public ValueTask<TResult> ExecuteAsync<TState, TResult>(Func<TState, Task<TResult>> action, TState state, CancellationToken token)
+            => _retry is IStatefulRetryStrategy retry && _circuitBreaker is IStatefulCircuitBreaker circuitBreaker
+                ? retry.ExecuteAsync(
+                    static s => s.circuitBreaker.ExecuteAsync(static (_, s) => s.action(s.state), s, s.token),
+                    (circuitBreaker, action, state, token),
+                    token)
+                : new ValueTask<TResult>(ExecuteWithClosuresAsync(action, state, token));
+
+        private Task<TResult> ExecuteWithClosuresAsync<TState, TResult>(Func<TState, Task<TResult>> action, TState state, CancellationToken token)
+            => _retry.ExecuteAsync(() => _circuitBreaker.ExecuteAsync(_ => action(state), token), token);
     }
 }
