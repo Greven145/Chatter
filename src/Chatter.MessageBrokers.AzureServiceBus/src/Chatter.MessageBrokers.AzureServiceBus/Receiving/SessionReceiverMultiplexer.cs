@@ -362,7 +362,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
 
             foreach (var staleSessionHold in staleSessionHolds)
             {
-                _logger.LogWarning($"Azure Service Bus session '{staleSessionHold.sessionId}' on '{_receiverPath}' has held its slot for {staleSessionHold.heldFor} but its session lock expired at {staleSessionHold.lockedUntil:O}; the slot stays occupied until the worker releases the delivery");
+                _logger.StaleSessionHold(staleSessionHold.sessionId ?? string.Empty, _receiverPath, staleSessionHold.heldFor, staleSessionHold.lockedUntil);
             }
         }
 
@@ -452,7 +452,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
                 return;
             }
 
-            _logger.LogWarning(disposed, $"Azure Service Bus session child receiver for '{_receiverPath}' was disposed; it has been closed and replaced");
+            _logger.SessionChildReceiverReplaced(disposed, _receiverPath);
         }
 
         private async Task CloseChildAsync(IServiceBusSessionChildReceiver child)
@@ -463,7 +463,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
             }
             catch (Exception e)
             {
-                _logger.LogTrace(e, $"Failure closing a session child receiver for '{_receiverPath}'");
+                _logger.SessionChildReceiverCloseFailed(e, _receiverPath);
             }
         }
 
@@ -484,7 +484,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
             }
             catch (Exception e)
             {
-                _logger.LogTrace(e, $"A session child receive for '{_receiverPath}' faulted while the multiplexer was closing");
+                _logger.SessionChildReceiveFaultedOnClose(e, _receiverPath);
             }
         }
 

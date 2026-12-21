@@ -66,7 +66,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
                                     ReceiveMode = _receiveMode,
                                     PrefetchCount = _prefetchCount,
                                 });
-                                _logger.LogTrace($"{nameof(SdkServiceBusReceiver)} created for '{_messageReceiverPath}' on endpoint '{_client.FullyQualifiedNamespace}'");
+                                _logger.SdkReceiverCreated(_messageReceiverPath, _client.FullyQualifiedNamespace);
                             }
                             catch (ArgumentException e) //throw when the receiver cannot be created (e.g. invalid entity path)
                             {

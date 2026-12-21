@@ -188,7 +188,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
             }
             catch (ServiceBusException sbe) when (sbe.IsTransient)
             {
-                _logger.LogWarning(sbe, "Failure to receive message from Azure Service Bus due to transient error");
+                _logger.TransientReceiveFailure(sbe);
                 throw;
             }
             catch (ObjectDisposedException e) when (!cancellationToken.IsCancellationRequested && _innerReceiver.IsClosedOrClosing)
@@ -202,7 +202,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
                     _innerReceiver = null;
                 }
 
-                _logger.LogWarning(e, "Service Bus receiver connection was closed.");
+                _logger.ReceiverConnectionClosed(e);
                 CloseWithoutAwaiting(discardedReceiver, "Failure closing the discarded Azure Service Bus receiver");
 
                 return null;
@@ -214,7 +214,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
                 // rejects a second receiver on a different top-level entity ("cannot span multiple top-level
                 // entities"). This is fatal and non-recoverable, so it is rethrown as CriticalReceiverException
                 // to stop the core receive loop loudly instead of being retried as a transient failure.
-                _logger.LogCritical(e, "Azure Service Bus rejected the receiver because cross-entity transactions cannot span multiple top-level entities");
+                _logger.CrossEntityTransactionRejected(e);
                 throw new CriticalReceiverException(e);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -227,7 +227,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Failure to receive message from Azure Serivce Bus");
+                _logger.ReceiveFailure(e);
                 throw;
             }
 
@@ -280,7 +280,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
                 return ReportUnsettledDelivery(completion, "complete");
             }
 
-            _logger.LogTrace($"Message '{msg.MessageId}' completed");
+            _logger.MessageCompleted(msg.MessageId ?? string.Empty);
             return SettlementResult.Settled();
         }
 
@@ -302,7 +302,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
                 return ReportUnsettledDelivery(abandonment, "abandon");
             }
 
-            _logger.LogTrace($"Message '{msg.MessageId}' sucessfully abandoned");
+            _logger.MessageAbandoned(msg.MessageId ?? string.Empty);
             return SettlementResult.Settled();
         }
 
@@ -324,7 +324,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
                 return ReportUnsettledDelivery(deadLettering, "deadletter");
             }
 
-            _logger.LogTrace($"Message '{msg.MessageId}' sucessfully deadlettered");
+            _logger.MessageDeadlettered(msg.MessageId ?? string.Empty);
             return SettlementResult.Settled();
         }
 
@@ -425,7 +425,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
         {
             try
             {
-                _logger.LogWarning(closeFailure, closeFailureMessage);
+                _logger.ReceiverCloseFailed(closeFailure, closeFailureMessage);
             }
             catch
             {

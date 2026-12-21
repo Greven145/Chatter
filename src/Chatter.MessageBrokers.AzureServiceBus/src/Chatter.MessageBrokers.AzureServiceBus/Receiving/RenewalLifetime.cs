@@ -124,7 +124,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
         {
             try
             {
-                _logger.Log(level, failure, message);
+                _logger.LockRenewalReport(level, failure, message);
             }
             catch (Exception)
             {

@@ -153,7 +153,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
             {
                 // No session available right now. Non-fatal: return null so the pump re-polls and the
                 // adapter attempts to accept the next session on the following turn.
-                _logger.LogTrace($"No Azure Service Bus session available for '{_entityPath}'; re-polling");
+                _logger.NoSessionAvailable(_entityPath);
                 return null;
             }
 
@@ -182,7 +182,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
                 // Losing a session lock is an expected operational event, NOT a receiver-stopping fault.
                 // Release the session and return null so the pump re-polls — deliberately NOT raised as
                 // CriticalReceiverException (unlike the cross-entity-transaction rejection).
-                _logger.LogWarning(sbe, $"Azure Service Bus session lock lost for '{_entityPath}'; releasing session and re-polling");
+                _logger.SessionLockLost(sbe, _entityPath);
                 await ReleaseSessionAsync().ConfigureAwait(false);
                 return null;
             }
