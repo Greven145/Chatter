@@ -18,20 +18,21 @@ namespace Chatter.MessageBrokers.Tests.Recovery.UsingRetryWithCircuitBreakerStra
         private const int MaxRetryAttempts = 3;
         private readonly RetryWithCircuitBreakerStrategy _sut = BuildStrategy();
 
-        private static RetryWithCircuitBreakerStrategy BuildStrategy()
+        private static RetryWithCircuitBreakerStrategy BuildStrategy(InMemoryCircuitBreakerStateStore store = null, int failuresBeforeOpen = 100)
         {
             var circuitBreaker = new Chatter.MessageBrokers.Recovery.CircuitBreaker.CircuitBreaker(
-                new InMemoryCircuitBreakerStateStore(NullLogger<InMemoryCircuitBreakerStateStore>.Instance),
+                store ?? new InMemoryCircuitBreakerStateStore(NullLogger<InMemoryCircuitBreakerStateStore>.Instance),
                 new CircuitBreakerOptions
                 {
                     OpenToHalfOpenWaitTimeInSeconds = 0,
                     ConcurrentHalfOpenAttempts = 1,
-                    NumberOfFailuresBeforeOpen = 100,
+                    NumberOfFailuresBeforeOpen = failuresBeforeOpen,
                     NumberOfHalfOpenSuccessesToClose = 1,
                     SecondsOpenBeforeCriticalFailureNotification = 0,
                 },
                 NullLogger<Chatter.MessageBrokers.Recovery.CircuitBreaker.CircuitBreaker>.Instance,
-                new CircuitBreakerExceptionEvaluator(Array.Empty<ICircuitBreakerExceptionPredicatesProvider>()));
+                new CircuitBreakerExceptionEvaluator(new[] { new ConfigCircuitBreakerExceptionPredicatesProvider(
+                    new Predicate<Exception>[] { e => e is InvalidOperationException }) }));
             var recoveryOptions = new RecoveryOptions { MaxRetryAttempts = MaxRetryAttempts };
             var retryStrategy = new RetryStrategy(
                 recoveryOptions,
@@ -43,9 +44,65 @@ namespace Chatter.MessageBrokers.Tests.Recovery.UsingRetryWithCircuitBreakerStra
         }
 
         private Task<int> Execute(bool viaState, Func<Task<int>> action, CancellationToken token)
+            => Execute(_sut, viaState, action, token);
+
+        private static async Task<int> Execute(RetryWithCircuitBreakerStrategy sut, bool viaState, Func<Task<int>> action, CancellationToken token)
             => viaState
-                ? ((IStatefulRecoveryStrategy)_sut).ExecuteAsync(static a => a(), action, token)
-                : ((IRecoveryStrategy)_sut).ExecuteAsync(action, token);
+                ? await ((IStatefulRecoveryStrategy)sut).ExecuteAsync(static a => a(), action, token)
+                : await ((IRecoveryStrategy)sut).ExecuteAsync(action, token);
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task MustOpenTheCircuitOnAFailureAndCloseItOnTheTrialSuccess(bool viaState)
+        {
+            var store = new InMemoryCircuitBreakerStateStore(NullLogger<InMemoryCircuitBreakerStateStore>.Instance);
+            var failure = new InvalidOperationException();
+            var calls = 0;
+
+            var result = await Execute(BuildStrategy(store, failuresBeforeOpen: 1), viaState,
+                () => ++calls == 1 ? throw failure : Task.FromResult(7), CancellationToken.None);
+
+            result.Should().Be(7);
+            calls.Should().Be(2);
+            store.LastException.Should().BeSameAs(failure);
+            store.State.Should().Be(CircuitBreakerState.Closed);
+        }
+
+        // Debug builds emit async state machines as classes, which allocate on every call; CI runs Release.
+#if DEBUG
+        [Fact(Skip = "Allocation-free only in Release builds")]
+#else
+        [Fact]
+#endif
+        public void MustNotAllocateOnTheStateOverloadWhenEveryStepCompletesSynchronously()
+        {
+            var stateful = (IStatefulRecoveryStrategy)_sut;
+            var completed = Task.FromResult(7);
+
+            for (var i = 0; i < 10; i++)
+            {
+                Run();
+            }
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100; i++)
+            {
+                Run();
+            }
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            allocated.Should().Be(0);
+
+            void Run()
+            {
+                var result = stateful.ExecuteAsync(static s => s, completed, CancellationToken.None);
+                if (!result.IsCompletedSuccessfully || result.Result != 7)
+                {
+                    throw new InvalidOperationException("the action did not complete synchronously");
+                }
+            }
+        }
 
         [Theory]
         [InlineData(false)]
