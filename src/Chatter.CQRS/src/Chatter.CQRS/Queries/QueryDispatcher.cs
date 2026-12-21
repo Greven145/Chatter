@@ -228,11 +228,11 @@ namespace Chatter.CQRS.Queries
             // go red when this condition is replaced by a bare `fault is OperationCanceledException`. Rationale: ADR-0040.
             if (CallerRequestedCancellation.Explains(fault, queryHandlerContext))
             {
-                _logger.LogDebug(fault, "Dispatch of query '{QueryType}' was cancelled by the caller.", queryType.Name);
+                _logger.QueryDispatchCancelled(fault, queryType.Name);
                 return false;
             }
 
-            _logger.LogError(fault, "Error dispatching query of type '{QueryType}'", queryType.Name);
+            _logger.QueryDispatchFailed(fault, queryType.Name);
             return true;
         }
 

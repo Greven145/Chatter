@@ -17,6 +17,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 - The assembly-scanning registration methods, `AddChatterCqrs` among them, carry `[RequiresUnreferencedCode]`, and the `Type`-based behavior registrations also carry `[RequiresDynamicCode]`. A trimmed or Native AOT app that calls them gets IL2026 or IL3050 build warnings. An app that is not trimmed is unaffected.
 - The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
 - Under Native AOT, `Query<TResult>(IQuery<TResult>)` dispatches only queries whose handler was added with `AddQueryHandler` or the generated registration, and throws `InvalidOperationException` for any other query. `Query<TQuery, TResult>(TQuery)` has no such limit.
+- The dispatchers log through source-generated logging methods. Each log record now carries an event name, the name of its logging method (for example `CommandDispatchFailed`), and a stable non-zero event id derived from that name. The message text and log levels are unchanged.
 
 ## [0.21.0] - 2026-09-25
 
