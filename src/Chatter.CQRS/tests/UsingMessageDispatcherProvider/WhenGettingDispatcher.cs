@@ -119,6 +119,20 @@ namespace Chatter.CQRS.Tests.UsingMessageDispatcherProvider
             sut.ImplementedInterfaceWalkCount.Should().Be(0);
         }
 
+        [Fact]
+        public void MustSelectFromEachProvidersOwnDispatchersWhenProvidersShareAMessageType()
+        {
+            var eventOnly = new MessageDispatcherProvider(new[] { _eventDispatcher.Object });
+            var fakeInterfaceFirst = new MessageDispatcherProvider(new[] { _nonRetrievableEventDispatcher.Object, _anotherEventDispatcher.Object });
+            var none = new MessageDispatcherProvider(new[] { _commandDispatcher.Object });
+
+            eventOnly.GetDispatcher<SharedAcrossProviders>().Should().BeSameAs(_eventDispatcher.Object);
+            fakeInterfaceFirst.GetDispatcher<SharedAcrossProviders>().Should().BeSameAs(_anotherEventDispatcher.Object);
+            FluentActions.Invoking(() => none.GetDispatcher<SharedAcrossProviders>()).Should().ThrowExactly<KeyNotFoundException>()
+                .WithMessage("No IDispatchMessages exists for type 'SharedAcrossProviders'.");
+            eventOnly.GetDispatcher<SharedAcrossProviders>().Should().BeSameAs(_eventDispatcher.Object);
+        }
+
         private WalkCountingMessageDispatcherProvider CreateWalkCountingProvider()
             => new WalkCountingMessageDispatcherProvider(new IDispatchMessages[]
             {
@@ -136,10 +150,10 @@ namespace Chatter.CQRS.Tests.UsingMessageDispatcherProvider
 
             public int ImplementedInterfaceWalkCount { get; private set; }
 
-            internal override bool TryGetDispatcherByImplementedInterface(Type messageType, out IDispatchMessages dispatcher)
+            internal override bool TryGetDispatcherByImplementedInterface(Type[] implementedInterfaces, out IDispatchMessages dispatcher)
             {
                 ImplementedInterfaceWalkCount++;
-                return base.TryGetDispatcherByImplementedInterface(messageType, out dispatcher);
+                return base.TryGetDispatcherByImplementedInterface(implementedInterfaces, out dispatcher);
             }
         }
 
@@ -147,6 +161,7 @@ namespace Chatter.CQRS.Tests.UsingMessageDispatcherProvider
         private class ClassWithMultipleImplementedInterfaces : IMessage, IFakeInterface2, IFakeInterface3 { }
         private class FakeEventThatImplementsMany : IFakeInterface, IEvent { }
         private interface IFakeInterface { }
+        private class SharedAcrossProviders : IFakeInterface, IEvent { }
         private interface IFakeInterface2 { }
         private interface IFakeInterface3 { }
     }

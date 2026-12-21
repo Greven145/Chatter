@@ -20,6 +20,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 - The dispatchers log through source-generated logging methods. Each log record now carries an event name, the name of its logging method (for example `CommandDispatchFailed`), and a stable non-zero event id derived from that name. The message text and log levels are unchanged.
 - `ContextContainer` stores its entries in a small array instead of a `Dictionary<string, object>`. A dispatch allocates 120 fewer bytes. Lookup, overwrite, inheritance and exception behavior are unchanged.
 - `MessageDispatcherProvider` builds smaller dictionaries per scope. Each received message dispatched through a new scope allocates about 1.1 KB less. Dispatcher selection is unchanged.
+- `MessageDispatcherProvider` reads each message type's interfaces once per process instead of once per scope. A message dispatched through a new scope allocates 72 bytes less under Native AOT and 40 bytes less under JIT. Dispatcher selection is unchanged.
 
 ## [0.21.0] - 2026-09-25
 
