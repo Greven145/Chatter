@@ -18,6 +18,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 - The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
 - Under Native AOT, `Query<TResult>(IQuery<TResult>)` dispatches only queries whose handler was added with `AddQueryHandler` or the generated registration, and throws `InvalidOperationException` for any other query. `Query<TQuery, TResult>(TQuery)` has no such limit.
 - The dispatchers log through source-generated logging methods. Each log record now carries an event name, the name of its logging method (for example `CommandDispatchFailed`), and a stable non-zero event id derived from that name. The message text and log levels are unchanged.
+- `ContextContainer` stores its entries in a small array instead of a `Dictionary<string, object>`. A dispatch allocates 120 fewer bytes. Lookup, overwrite, inheritance and exception behavior are unchanged.
 
 ## [0.21.0] - 2026-09-25
 
