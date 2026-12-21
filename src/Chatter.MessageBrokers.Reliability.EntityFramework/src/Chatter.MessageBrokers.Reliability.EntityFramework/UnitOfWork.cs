@@ -66,7 +66,7 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
 
                     await operation(ct).ConfigureAwait(false);
                     await CompleteAsync(scope, ct).ConfigureAwait(false);
-                    _logger.LogTrace($"Unit of work completed successfully.");
+                    _logger.UnitOfWorkCompleted();
                 }
                 catch (Exception ex)
                 {
@@ -100,7 +100,7 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                     }
 
                     await CleanUpAsync(() => scope.DisposeAsync().AsTask(), "dispose", WhileHandlingAnEarlierFailure).ConfigureAwait(false);
-                    _logger.LogError(ex, "Error occurred during unit of work");
+                    _logger.UnitOfWorkFailed(ex);
                     throw;
                 }
 
@@ -118,24 +118,24 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
             }
             catch (Exception cleanUpException)
             {
-                _logger.LogWarning(cleanUpException, "Failed to {CleanUpDescription} the unit of work's transaction {CleanUpCircumstance}.", cleanUpDescription, cleanUpCircumstance);
+                _logger.UnitOfWorkCleanUpFailed(cleanUpException, cleanUpDescription, cleanUpCircumstance);
             }
         }
 
         private async Task CompleteAsync(UnitOfWorkTransaction scope, CancellationToken cancellationToken = default)
         {
             await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            _logger.LogTrace($"Change(s) saved for context '{typeof(TContext).Name}'.");
+            _logger.ChangesSaved(typeof(TContext).Name);
 
             if (!scope.BegunHere)
             {
-                _logger.LogTrace($"Transaction id '{scope.Transaction.TransactionId}' was begun by the caller. Leaving it open for its owner to commit.");
+                _logger.CommitLeftToCaller(scope.Transaction.TransactionId);
                 return;
             }
 
-            _logger.LogTrace($"Committing transaction id '{scope.Transaction.TransactionId}'.");
+            _logger.CommittingTransaction(scope.Transaction.TransactionId);
             await scope.CommitAsync(cancellationToken).ConfigureAwait(false);
-            _logger.LogTrace($"Transaction committed for context '{typeof(TContext).Name}'.");
+            _logger.TransactionCommitted(typeof(TContext).Name);
         }
 
         private async ValueTask<UnitOfWorkTransaction> BeginAsync(CancellationToken cancellationToken = default)
@@ -143,12 +143,12 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
             var ambientTransaction = _context.Database.CurrentTransaction;
             if (ambientTransaction != null)
             {
-                _logger.LogTrace($"Cannot create new transaction as the unit of work is already part of transaction id '{ambientTransaction.TransactionId}'.");
+                _logger.JoinedAmbientTransaction(ambientTransaction.TransactionId);
                 return new UnitOfWorkTransaction(PersistanceTransaction.Create(ambientTransaction), begunHere: false);
             }
 
             var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
-            _logger.LogTrace($"Transaction created for context '{typeof(TContext).Name}' with transaction id '{transaction.TransactionId}'");
+            _logger.TransactionCreated(typeof(TContext).Name, transaction.TransactionId);
             return new UnitOfWorkTransaction(PersistanceTransaction.Create(transaction), begunHere: true);
         }
 
@@ -156,13 +156,13 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
         {
             if (!scope.BegunHere)
             {
-                _logger.LogTrace($"Transaction id '{scope.Transaction.TransactionId}' was begun by the caller. Leaving it to its owner to roll back.");
+                _logger.RollbackLeftToCaller(scope.Transaction.TransactionId);
                 return;
             }
 
-            _logger.LogTrace($"Rolling back transaction id '{scope.Transaction.TransactionId}'.");
+            _logger.RollingBackTransaction(scope.Transaction.TransactionId);
             await scope.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            _logger.LogTrace($"Transaction rolled back for context '{typeof(TContext).Name}'.");
+            _logger.TransactionRolledBack(typeof(TContext).Name);
         }
 
         // INVARIANT: ownership is captured once, when the transaction is begun, and carried here. Commit, rollback
