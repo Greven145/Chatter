@@ -34,7 +34,7 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Sending
 
         public async Task Dispatch(IEnumerable<OutboundBrokeredMessage> brokeredMessages, TransactionContext transactionContext)
         {
-            _logger.LogInformation("Sending sql service broker message(s)");
+            _logger.SendingMessages();
             SqlTransaction contextTransaction = null;
             transactionContext?.Container.TryGet(out contextTransaction);
             var contextTransactionMode = transactionContext?.TransactionMode ?? TransactionMode.None;
@@ -49,13 +49,13 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Sending
                 if (connection.State != ConnectionState.Open)
                 {
                     await connection.OpenAsync();
-                    _logger.LogTrace("Sql connection opened.");
+                    _logger.SqlConnectionOpened();
                 }
             }
             else
             {
                 connection = await _connectionSource.OpenAsync(CancellationToken.None);
-                _logger.LogTrace("Sql connection opened.");
+                _logger.SqlConnectionOpened();
             }
 
             var transaction = useContextTransaction
@@ -66,40 +66,40 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Sending
             {
                 foreach (var brokeredMessage in brokeredMessages)
                 {
-                    _logger.LogTrace($"Sending brokered message to '{brokeredMessage.Destination}'");
+                    _logger.SendingBrokeredMessage(brokeredMessage.Destination ?? string.Empty);
                     brokeredMessage.MessageContext.TryGetValue(SSBMessageContext.ServiceName, out var contextInitiatorService);
                     brokeredMessage.MessageContext.TryGetValue(SSBMessageContext.ServiceContractName, out var contextServiceContractName);
                     brokeredMessage.MessageContext.TryGetValue(SSBMessageContext.MessageTypeName, out var contextMessageTypeName);
 
                     var conversationHandle = await BeginConversation(connection, transaction, brokeredMessage, contextInitiatorService, contextServiceContractName).ConfigureAwait(false);
-                    _logger.LogTrace("Dialog conversation has begun.");
-                    _logger.LogDebug($"Conversation Handle: '{conversationHandle}', Initiator Service: '{contextInitiatorService}', Service Contract Name: '{contextServiceContractName}'");
+                    _logger.ConversationBegun();
+                    _logger.ConversationDetails(conversationHandle, Convert.ToString(contextInitiatorService), Convert.ToString(contextServiceContractName));
 
                     await SendMessageOnConversation(connection, transaction, brokeredMessage, (string)contextMessageTypeName, conversationHandle).ConfigureAwait(false);
-                    _logger.LogTrace("Message sent on conversation.");
-                    _logger.LogDebug($"Conversation Handle: '{conversationHandle}', Message Type Name: '{contextMessageTypeName}'");
+                    _logger.MessageSentOnConversation();
+                    _logger.SentMessageDetails(conversationHandle, Convert.ToString(contextMessageTypeName));
 
                     if (_options.EndConversationAfterDispatch)
                     {
                         await EndConversation(connection, transaction, conversationHandle).ConfigureAwait(false);
-                        _logger.LogTrace($"Conversation ended with handle '{conversationHandle}'.");
+                        _logger.ConversationEnded(conversationHandle);
                     }
                 }
 
                 if (!useContextTransaction)
                 {
                     transaction?.Commit();
-                    _logger.LogTrace("Sending sql transaction committed");
+                    _logger.SendTransactionCommitted();
                 }
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error sending sql service broker message");
+                _logger.SendFailure(e);
 
                 if (!useContextTransaction)
                 {
                     transaction?.Rollback();
-                    _logger.LogTrace("Rolled back message sending transaction");
+                    _logger.SendTransactionRolledBack();
                 }
 
                 throw;
@@ -110,10 +110,10 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Sending
                 {
                     transaction?.Dispose();
                     connection.Dispose();
-                    _logger.LogTrace("Sending sql connection and sql transaction disposed.");
+                    _logger.SendResourcesDisposed();
                 }
 
-                _logger.LogInformation("Sending sql service broker message complete.");
+                _logger.SendingMessagesComplete();
             }
         }
 

@@ -14,6 +14,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 ### Changed
 
 - The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
+- The receiver and sender log through source-generated logging methods. Each log record now carries an event name, the name of its logging method (for example `SendFailure`), and a stable non-zero event id derived from that name. Messages that were built as plain text now carry their values as structured properties, such as `Destination` and `ConversationHandle`, and are not built when their level is disabled. The message text and log levels are unchanged. The discarded-message report keeps its previous form.
 
 ## [0.18.1] - 2026-10-17
 

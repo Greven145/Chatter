@@ -116,7 +116,7 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Receiving
             catch (SqlException e) when (e.IsTransient && !SqlExceptionHelper.IsErrorNumberTerminal(e.Number))
             {
                 await session.DisposeAsync();
-                _logger.LogWarning(e, "Failure to receive message from Sql Service Broker due to transient error");
+                _logger.TransientReceiveFailure(e);
                 throw;
             }
             // INVARIANT: a terminal SQL error number, as classified by
@@ -135,7 +135,7 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Receiving
             catch (Exception e)
             {
                 await session.DisposeAsync();
-                _logger.LogError(e, $"Error receiving sql service broker message from queue '{_options.MessageReceiverPath}'");
+                _logger.ReceiveFailure(e, _options.MessageReceiverPath ?? string.Empty);
                 throw;
             }
 
@@ -255,7 +255,7 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Receiving
             }
             catch (Exception e)
             {
-                _logger.LogWarning(e, $"Error creating body converter for content type '{_ssbOptions.MessageBodyType}'. Defaulting to {nameof(JsonUnicodeBodyConverter)}.");
+                _logger.BodyConverterCreationFailed(e, _ssbOptions.MessageBodyType ?? string.Empty);
             }
             finally
             {
@@ -344,7 +344,7 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Receiving
             ReceivedMessage msg = null;
             if (!context?.Container.TryGet(out msg) ?? false)
             {
-                _logger.LogTrace($"No {nameof(ReceivedMessage)} contained in {nameof(context)}.");
+                _logger.NoReceivedMessageInContext();
             }
 
             transactionContext.Container.TryGet<SqlConnection>(out var connection);
@@ -364,7 +364,7 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Receiving
                 }
                 else
                 {
-                    _logger.LogTrace($"Unable end dialog conversation during message acknowledgment. {nameof(msg)} is null.");
+                    _logger.AcknowledgmentWithoutReceivedMessage();
                 }
                 await session.CommitAsync(cancellationToken);
 
@@ -378,7 +378,7 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Receiving
                     return SettlementResult.NotRequired($"no {nameof(ReceivedMessage)} to end the conversation for and no receive transaction to commit");
                 }
 
-                _logger.LogTrace("Message acknowledgment complete");
+                _logger.MessageAcknowledged();
                 return SettlementResult.Settled();
             }
             finally
@@ -405,7 +405,7 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Receiving
                     return SettlementResult.NotRequired("no receive transaction to roll back, so nothing is returned to the queue for redelivery");
                 }
 
-                _logger.LogTrace("Message negative acknowledgment complete");
+                _logger.MessageNegativelyAcknowledged();
                 return SettlementResult.Settled();
             }
             finally
@@ -460,7 +460,7 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Receiving
                 await ssbSender.Dispatch(new OutboundBrokeredMessage(context.BrokeredMessage.MessageId, msg.Body, headers, _options.DeadLetterQueuePath, bodyConverter), transactionContext);
                 await session.CommitAsync(cancellationToken);
                 _localReceiverDeliveryAttempts.TryRemove(msg.ConvHandle, out var _);
-                _logger.LogTrace($"Message deadlettered.");
+                _logger.MessageDeadlettered();
                 return SettlementResult.Settled();
             }
             finally
