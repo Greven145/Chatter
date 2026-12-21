@@ -18,6 +18,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 - The `[BrokeredMessage]` scanning registrations, `AddMessageBrokers` among them, carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`. A trimmed or Native AOT app that calls them gets IL2026 or IL3050 build warnings. An app that is not trimmed is unaffected.
 - The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
 - Log events use source-generated logging. The rendered message text is unchanged. Each event now carries an event id and an event name, and a log message that held values inline, such as a message id or a retry count, now gives those values as structured properties. A log message whose level is disabled no longer builds its text.
+- Each delivery allocates less. `TransactionContext` creates its `Container` when it is first read, and `InMemoryCircuitBreakerStateStore` reuses the completed admission task while the circuit's state is unchanged.
 
 ## [0.35.3] - 2026-09-25
 

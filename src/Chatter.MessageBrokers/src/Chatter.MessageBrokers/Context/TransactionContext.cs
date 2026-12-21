@@ -1,6 +1,7 @@
 ﻿using Chatter.CQRS.Context;
 using Chatter.MessageBrokers.Receiving;
 using System;
+using System.Threading;
 
 namespace Chatter.MessageBrokers.Context
 {
@@ -41,6 +42,8 @@ namespace Chatter.MessageBrokers.Context
         /// The mode the of the transaction
         /// </summary>
         public TransactionMode TransactionMode { get; }
-        public ContextContainer Container { get; } = new ContextContainer();
+        private ContextContainer _container;
+
+        public ContextContainer Container => LazyInitializer.EnsureInitialized(ref _container, static () => new ContextContainer());
     }
 }

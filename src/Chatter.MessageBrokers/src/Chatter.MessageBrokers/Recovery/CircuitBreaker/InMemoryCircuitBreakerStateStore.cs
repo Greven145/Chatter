@@ -17,6 +17,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
         private TimeSpan _lastStateChangedElapsed;
         private CircuitBreakerState _state;
         private long _episode;
+        private Task<CircuitBreakerAdmission> _lastAdmission;
         private readonly ILogger<InMemoryCircuitBreakerStateStore> _logger;
         private readonly object stateLock = new object();
 
@@ -74,6 +75,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
 
             var enteredHalfOpen = false;
             CircuitBreakerAdmission admission;
+            Task<CircuitBreakerAdmission> completed;
 
             lock (stateLock)
             {
@@ -88,6 +90,15 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
                 }
 
                 admission = new CircuitBreakerAdmission(VerdictFor(_state), _state, _episode, _lastException);
+
+                var last = _lastAdmission?.Result;
+                if (last is null || last.Value.Verdict != admission.Verdict || last.Value.State != admission.State
+                    || last.Value.Episode != admission.Episode || last.Value.LastException != admission.LastException)
+                {
+                    _lastAdmission = Task.FromResult(admission);
+                }
+
+                completed = _lastAdmission;
             }
 
             if (enteredHalfOpen)
@@ -95,7 +106,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
                 _logger.CircuitHalfOpened();
             }
 
-            return Task.FromResult(admission);
+            return completed;
         }
 
         private static CircuitBreakerVerdict VerdictFor(CircuitBreakerState state)
