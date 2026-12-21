@@ -22,7 +22,8 @@ namespace Chatter.MessageBrokers.Tests.Serialization.UsingChatterJson
         public class DeclaredDto { public string Name { get; set; } }
         public class UndeclaredDto { public string Name { get; set; } }
         public enum ProbeStatus { Open, Closed }
-        public class EnumDto { public ProbeStatus Status { get; set; } public ProbeStatus? Nullable { get; set; } }
+        public enum ProbeULong : ulong { Max = ulong.MaxValue }
+        public class EnumDto { public ProbeStatus Status { get; set; } public ProbeStatus? Nullable { get; set; } public ProbeULong Big { get; set; } }
 
         [JsonSerializable(typeof(DeclaredDto))]
         private partial class ProbeJsonContext : JsonSerializerContext { }
@@ -32,9 +33,9 @@ namespace Chatter.MessageBrokers.Tests.Serialization.UsingChatterJson
             if (args is [NoDynamicCodeProbeArg])
             {
                 Console.WriteLine(ChatterJson.Options.GetConverter(typeof(ProbeStatus)) is JsonConverter<ProbeStatus>);
-                Console.WriteLine(ChatterJson.Serialize(new EnumDto { Status = ProbeStatus.Closed, Nullable = ProbeStatus.Closed }));
-                var dto = ChatterJson.Deserialize<EnumDto>("{\"Status\":\"closed\",\"Nullable\":1}");
-                Console.WriteLine($"{dto.Status} {dto.Nullable}");
+                Console.WriteLine(ChatterJson.Serialize(new EnumDto { Status = ProbeStatus.Closed, Nullable = ProbeStatus.Closed, Big = ProbeULong.Max }));
+                var dto = ChatterJson.Deserialize<EnumDto>("{\"Status\":\"closed\",\"Nullable\":1,\"Big\":18446744073709551615}");
+                Console.WriteLine($"{dto.Status} {dto.Nullable} {dto.Big}");
                 return 0;
             }
 
@@ -59,13 +60,13 @@ namespace Chatter.MessageBrokers.Tests.Serialization.UsingChatterJson
             output[1].Should().Contain(nameof(UndeclaredDto), "an undeclared type must fail, not fall back to reflection");
         }
 
-        // Native AOT cannot construct a typed converter per enum, so the factory falls back to one boxed converter.
+        // Native AOT cannot construct a typed converter per enum, so the factory falls back to a boxed converter per enum.
         [Fact]
         public void MustReadEnumsLenientlyWithoutDynamicCode()
         {
             var output = RunProbe("System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported", NoDynamicCodeProbeArg);
 
-            output.Should().Equal("False", "{\"Status\":1,\"Nullable\":1}", "Closed Closed");
+            output.Should().Equal("False", "{\"Status\":1,\"Nullable\":1,\"Big\":18446744073709551615}", "Closed Closed Max");
         }
 
         private static string[] RunProbe(string disabledSwitch, string probeArg)

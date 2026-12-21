@@ -25,12 +25,10 @@ namespace Chatter.MessageBrokers
     /// introduced. Nullable enum members are handled by STJ's surrounding nullable wrapper (it unwraps to the
     /// underlying enum type and dispatches here), so this converter only needs to match non-nullable enum types.
     /// One closed <see cref="JsonConverter{T}"/> per enum avoids boxing each value. Native AOT cannot construct
-    /// one with <c>MakeGenericType</c>, so without dynamic code every enum shares one <c>object</c>-typed converter.
+    /// one with <c>MakeGenericType</c>, so without dynamic code each enum gets its own <c>object</c>-typed converter.
     /// </remarks>
     internal sealed class NumericWriteStringReadEnumConverter : JsonConverterFactory
     {
-        private static readonly JsonConverter _boxed = new BoxedEnumConverter();
-
         public override bool CanConvert(Type typeToConvert) => typeToConvert.IsEnum;
 
         // MakeGenericType needs no IL3050 suppression: the analyzer honors the IsDynamicCodeSupported guard.
@@ -38,7 +36,7 @@ namespace Chatter.MessageBrokers
         public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
             => RuntimeFeature.IsDynamicCodeSupported
                 ? (JsonConverter)Activator.CreateInstance(typeof(TypedEnumConverter<>).MakeGenericType(typeToConvert))
-                : _boxed;
+                : new BoxedEnumConverter(typeToConvert);
 
         private sealed class TypedEnumConverter<TEnum> : JsonConverter<TEnum> where TEnum : struct, Enum
         {
@@ -105,41 +103,49 @@ namespace Chatter.MessageBrokers
             }
         }
 
+        // One instance per enum type: STJ passes Nullable<TEnum> as typeToConvert through a converter typed
+        // object, so the enum type is fixed at creation instead of unwrapped and inspected on every read.
         private sealed class BoxedEnumConverter : JsonConverter<object>
         {
+            private readonly Type _enumType;
+            private readonly bool _unsigned;
+
+            public BoxedEnumConverter(Type enumType)
+            {
+                _enumType = enumType;
+                _unsigned = Enum.GetUnderlyingType(enumType) == typeof(ulong);
+            }
+
             public override bool CanConvert(Type typeToConvert) => typeToConvert.IsEnum;
 
             public override object Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
             {
-                // STJ's nullable wrapper passes Nullable<TEnum> through a converter typed object.
-                typeToConvert = Nullable.GetUnderlyingType(typeToConvert) ?? typeToConvert;
-
                 switch (reader.TokenType)
                 {
                     case JsonTokenType.String:
                         // Newtonsoft parsed enum names case-insensitively (and tolerated comma-separated
                         // [Flags] combinations). Enum.TryParse(ignoreCase: true) restores both behaviors.
                         var name = reader.GetString();
-                        return Enum.TryParse(typeToConvert, name, ignoreCase: true, out var parsed)
+                        return Enum.TryParse(_enumType, name, ignoreCase: true, out var parsed)
                             ? parsed
-                            : ThrowHelper.UnconvertibleValue<object>(name, typeToConvert);
+                            : ThrowHelper.UnconvertibleValue<object>(name, _enumType);
 
                     case JsonTokenType.Number:
                         // Route through the underlying integral type so values outside the int range
                         // (long/ulong-backed enums) round-trip.
-                        if (Enum.GetUnderlyingType(typeToConvert) == typeof(ulong))
+                        if (_unsigned)
                         {
                             return reader.TryGetUInt64(out var unsignedValue)
-                                ? Enum.ToObject(typeToConvert, unsignedValue)
-                                : ThrowHelper.UnconvertibleNumber<object>(ref reader, typeToConvert);
+                                ? Enum.ToObject(_enumType, unsignedValue)
+                                : ThrowHelper.UnconvertibleNumber<object>(ref reader, _enumType);
                         }
 
                         return reader.TryGetInt64(out var signedValue)
-                            ? Enum.ToObject(typeToConvert, signedValue)
-                            : ThrowHelper.UnconvertibleNumber<object>(ref reader, typeToConvert);
+                            ? Enum.ToObject(_enumType, signedValue)
+                            : ThrowHelper.UnconvertibleNumber<object>(ref reader, _enumType);
 
                     default:
-                        return ThrowHelper.UnexpectedToken<object>(reader.TokenType, typeToConvert);
+                        return ThrowHelper.UnexpectedToken<object>(reader.TokenType, _enumType);
                 }
             }
 
