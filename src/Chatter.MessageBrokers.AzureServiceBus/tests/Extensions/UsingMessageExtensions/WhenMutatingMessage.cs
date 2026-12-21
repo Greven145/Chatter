@@ -31,6 +31,20 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Tests.Extensions.UsingMessageEx
         }
 
         [Fact]
+        public void MustComputeGoldenHashedMessageIdForMultiBlockBody()
+        {
+            var body = new byte[1000];
+            for (var i = 0; i < body.Length; i++)
+            {
+                body[i] = (byte)i;
+            }
+
+            var message = new ServiceBusMessage(BinaryData.FromBytes(body)).WithHashedBodyMessageId(null);
+
+            message.MessageId.Should().Be("A8AF099BF2E878609558DBF69D8F88F4A31040A8CF84B549A0CFA912F12FFC3F");
+        }
+
+        [Fact]
         public void MustUseSuppliedMessageIdWhenNotBlank()
         {
             var message = CreateMessage().WithHashedBodyMessageId("supplied-id");
