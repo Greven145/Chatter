@@ -63,7 +63,7 @@ jobs:
       # Rounds alternate the order on one runner, so drift on the machine affects both sides alike.
       - name: Run
         run: |
-          for round in 1 2; do
+          for round in 1 2 3; do
             order='base head'
             [ "$round" = 2 ] && order='head base'
             for side in $order; do
