@@ -1,9 +1,9 @@
 name: CodeQL Analysis
 on:
   push:
-    branches: [ master, feature/**, ci/** ]
+    branches: [ master, next, feature/**, ci/** ]
   pull_request:
-    branches: [ master ]
+    branches: [ master, next ]
   schedule:
     - cron: '0 16 * * 1'
 jobs:

@@ -2,7 +2,7 @@ name: Version Check (all modules)
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, next]
 
 permissions:
   contents: read
