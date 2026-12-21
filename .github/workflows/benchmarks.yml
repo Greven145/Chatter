@@ -1,0 +1,98 @@
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Ref to compare the dispatched ref against
+        default: next
+  pull_request:
+    branches: [master, next]
+    paths:
+      - 'src/**'
+      - 'benchmarks/**'
+      - '.github/workflows/benchmarks.yml'
+      - '.github/scripts/compare-benchmarks.py'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: benchmarks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: compare base and head
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: base
+          ref: ${{ github.event.pull_request.base.sha || inputs.base }}
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+          cache: true
+          cache-dependency-path: |
+            head/**/packages.lock.json
+      # Both sides run head's benchmark sources, so they measure the same code paths.
+      # Base restores without --locked-mode: head's lock file records head's library dependencies.
+      - name: Build
+        run: |
+          rm -rf base/benchmarks
+          cp -r head/benchmarks base/benchmarks
+          for side in base head; do
+            locked=''
+            [ "$side" = head ] && locked='--locked-mode'
+            dotnet restore "$side/src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/Chatter.SourceGenerators.csproj" $locked
+            dotnet build "$side/src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/Chatter.SourceGenerators.csproj" -c Release --no-restore
+            dotnet restore "$side/benchmarks/Chatter.Benchmarks/Chatter.Benchmarks.csproj" $locked
+            dotnet build "$side/benchmarks/Chatter.Benchmarks/Chatter.Benchmarks.csproj" -c Release --no-restore
+          done
+      # Rounds alternate the order on one runner, so drift on the machine affects both sides alike.
+      - name: Run
+        run: |
+          for round in 1 2; do
+            order='base head'
+            [ "$round" = 2 ] && order='head base'
+            for side in $order; do
+              dotnet "$side/benchmarks/Chatter.Benchmarks/bin/Release/net10.0/Chatter.Benchmarks.dll" \
+                --filter '*' --job short --inProcess --exporters json \
+                --artifacts "$RUNNER_TEMP/bench/$side/$round"
+            done
+          done
+      - name: Compare
+        id: compare
+        run: |
+          status=0
+          python3 head/.github/scripts/compare-benchmarks.py "$RUNNER_TEMP/bench/base" "$RUNNER_TEMP/bench/head" > "$RUNNER_TEMP/comment.md" || status=$?
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      # A pull request from another repository gets a read-only token, so only the step summary carries its result.
+      - name: Comment on the pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- chatter-benchmarks -->")) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$RUNNER_TEMP/comment.md" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F "body=@$RUNNER_TEMP/comment.md" > /dev/null
+          fi
+      - name: Fail on an allocation increase
+        if: steps.compare.outputs.status != '0'
+        run: exit 1
