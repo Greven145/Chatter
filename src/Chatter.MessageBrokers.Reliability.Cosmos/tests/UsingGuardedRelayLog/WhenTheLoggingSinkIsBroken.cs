@@ -17,46 +17,60 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Tests.UsingGuardedRelayLog
     {
         private static readonly Exception _fault = new InvalidOperationException("the reported fault");
 
-        /// <summary>A broken provider may not escape the constant-template overload.</summary>
+        // Each write mirrors a relay call site: one generated log method per shape the relay uses (exception only,
+        // exception plus one or two arguments, and an informational record with no exception).
+        private static void WriteCleanupStopFailed(GuardedRelayLog log)
+            => log.Write(static (logger, fault) => logger.RelayHostCleanupStopFailed(fault), _fault);
+
+        private static void WriteChangeFeedFaulted(GuardedRelayLog log)
+            => log.Write(static (logger, leaseToken) => logger.ChangeFeedFaulted(_fault, leaseToken), "lease-7");
+
+        private static void WriteLeaseDrainSuspended(GuardedRelayLog log)
+            => log.Write(static (logger, args) => logger.LeaseDrainSuspended(_fault, args.LeaseToken, args.Count), (LeaseToken: "lease-7", Count: 3));
+
+        private static void WriteLeaseDrainResumed(GuardedRelayLog log)
+            => log.Write(static (logger, leaseToken) => logger.LeaseDrainResumed(leaseToken), "lease-7");
+
+        /// <summary>A broken provider may not escape an exception-only log method.</summary>
         [Fact]
-        public void MustSwallowASinkThrowOnTheConstantTemplateOverload()
+        public void MustSwallowASinkThrowOnAnExceptionOnlyLogMethod()
         {
             var log = new GuardedRelayLog(new ThrowingLogger());
 
-            Action reporting = () => log.Error(_fault, "the relay could not stop a change-feed processor");
+            Action reporting = () => WriteCleanupStopFailed(log);
 
             reporting.Should().NotThrow("a faulty optional sink may never replace the failure the caller must observe");
         }
 
-        /// <summary>The same guarantee on the one-argument structured overload.</summary>
+        /// <summary>The same guarantee on a one-argument log method.</summary>
         [Fact]
-        public void MustSwallowASinkThrowOnTheOneArgumentTemplateOverload()
+        public void MustSwallowASinkThrowOnAOneArgumentLogMethod()
         {
             var log = new GuardedRelayLog(new ThrowingLogger());
 
-            Action reporting = () => log.Error(_fault, "the change feed faulted on lease {LeaseToken}", "lease-7");
+            Action reporting = () => WriteChangeFeedFaulted(log);
 
             reporting.Should().NotThrow("a faulty optional sink may never replace the failure the caller must observe");
         }
 
-        /// <summary>The same guarantee on the two-argument structured overload.</summary>
+        /// <summary>The same guarantee on a two-argument log method.</summary>
         [Fact]
-        public void MustSwallowASinkThrowOnTheTwoArgumentTemplateOverload()
+        public void MustSwallowASinkThrowOnATwoArgumentLogMethod()
         {
             var log = new GuardedRelayLog(new ThrowingLogger());
 
-            Action reporting = () => log.Error(_fault, "the outbox document {MessageId} violates the outbox document contract: {Violation}", "outbox:m-1", "status is not pending");
+            Action reporting = () => WriteLeaseDrainSuspended(log);
 
             reporting.Should().NotThrow("a faulty optional sink may never replace the failure the caller must observe");
         }
 
-        /// <summary>The same guarantee on the one-argument informational overload.</summary>
+        /// <summary>The same guarantee on an informational log method.</summary>
         [Fact]
-        public void MustSwallowASinkThrowOnTheOneArgumentInformationOverload()
+        public void MustSwallowASinkThrowOnAnInformationLogMethod()
         {
             var log = new GuardedRelayLog(new ThrowingLogger());
 
-            Action reporting = () => log.Information("the outbox relay suspended draining lease {LeaseToken}", "lease-7");
+            Action reporting = () => WriteLeaseDrainResumed(log);
 
             reporting.Should().NotThrow("a faulty optional sink may never break the delivery path it reports on");
         }
@@ -68,7 +82,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Tests.UsingGuardedRelayLog
             var logger = new RecordingLogger();
             var log = new GuardedRelayLog(logger);
 
-            log.Error(_fault, "the change feed faulted on lease {LeaseToken}", "lease-7");
+            WriteChangeFeedFaulted(log);
 
             var entry = logger.Entries.Should().ContainSingle().Subject;
             entry.Level.Should().Be(LogLevel.Error);
@@ -83,16 +97,16 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Tests.UsingGuardedRelayLog
             var logger = new RecordingLogger();
             var log = new GuardedRelayLog(logger);
 
-            log.Error(_fault, "the outbox document {MessageId} violates the outbox document contract: {Violation}", "outbox:m-1", "status is not pending");
+            WriteLeaseDrainSuspended(log);
 
             var entry = logger.Entries.Should().ContainSingle().Subject;
             entry.Level.Should().Be(LogLevel.Error);
-            entry.Message.Should().Contain("outbox:m-1").And.Contain("status is not pending");
+            entry.Message.Should().Contain("lease-7").And.Contain("3 consecutive");
             entry.Exception.Should().BeSameAs(_fault);
         }
 
         /// <summary>
-        /// A suspension is not a fault of the reporting path, so it is reported at
+        /// A resumption is not a fault of the reporting path, so it is reported at
         /// <see cref="LogLevel.Information"/> and carries no exception.
         /// </summary>
         [Fact]
@@ -101,7 +115,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Tests.UsingGuardedRelayLog
             var logger = new RecordingLogger();
             var log = new GuardedRelayLog(logger);
 
-            log.Information("the outbox relay suspended draining lease {LeaseToken}", "lease-7");
+            WriteLeaseDrainResumed(log);
 
             var entry = logger.Entries.Should().ContainSingle().Subject;
             entry.Level.Should().Be(LogLevel.Information);
@@ -117,10 +131,10 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Tests.UsingGuardedRelayLog
 
             Action reporting = () =>
             {
-                log.Error(_fault, "the relay could not stop a change-feed processor");
-                log.Error(_fault, "the change feed faulted on lease {LeaseToken}", "lease-7");
-                log.Error(_fault, "the outbox document {MessageId} violates the outbox document contract: {Violation}", "outbox:m-1", "status is not pending");
-                log.Information("the outbox relay suspended draining lease {LeaseToken}", "lease-7");
+                WriteCleanupStopFailed(log);
+                WriteChangeFeedFaulted(log);
+                WriteLeaseDrainSuspended(log);
+                WriteLeaseDrainResumed(log);
             };
 
             reporting.Should().NotThrow("observability may never be a prerequisite of the path it reports on");
