@@ -44,7 +44,7 @@ namespace Chatter.MessageBrokers.Recovery.Retry
                 {
                     if (!_exceptionEvaluator.ShouldRetry(e))
                     {
-                        _logger.LogTrace(e, $"Retry aborted. Exception type '{e.GetType().FullName}' not configured for retry.");
+                        _logger.RetryAborted(e, e.GetType().FullName);
                         throw;
                     }
 
@@ -59,11 +59,11 @@ namespace Chatter.MessageBrokers.Recovery.Retry
         {
             if (attempts >= _options.MaxRetryAttempts)
             {
-                _logger.LogInformation($"Action was unsuccessful after max ({attempts}) retries.");
+                _logger.RetriesExhausted(attempts);
                 throw new MaxRetryAttemptsExceededException(failure, attempts);
             }
 
-            _logger.LogTrace(failure, $"Retry attempt {attempts} of {_options.MaxRetryAttempts}");
+            _logger.RetryAttempt(failure, attempts, _options.MaxRetryAttempts);
             await _delayedRecovery.ExecuteAsync(attempts, cancellationToken);
             return attempts + 1;
         }

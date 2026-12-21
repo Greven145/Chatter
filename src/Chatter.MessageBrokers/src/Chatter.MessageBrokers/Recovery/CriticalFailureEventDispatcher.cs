@@ -20,7 +20,7 @@ namespace Chatter.MessageBrokers.Recovery
 
         public async Task Notify(FailureContext failureContext)
         {
-            _logger.LogDebug($"Dispatching '{nameof(CriticalFailureEvent)}'.");
+            _logger.CriticalFailureEventDispatching();
             // INVARIANT: the release is asynchronous because a scoped member of the notification graph may
             // implement only IAsyncDisposable, which a synchronous release refuses.
             await using var scope = _scopeFactory.CreateAsyncScope();
@@ -29,11 +29,11 @@ namespace Chatter.MessageBrokers.Recovery
             if (dispatcher != null)
             {
                 await dispatcher.Dispatch(new CriticalFailureEvent() { Context = failureContext }).ConfigureAwait(false);
-                _logger.LogDebug($"Dispatched '{nameof(CriticalFailureEvent)}'.");
+                _logger.CriticalFailureEventDispatched();
             }
             else
             {
-                _logger.LogDebug($"{nameof(CriticalFailureEvent)} not dispatched. No {nameof(IMessageDispatcher)} registered.");
+                _logger.CriticalFailureEventNotDispatched();
             }
         }
     }

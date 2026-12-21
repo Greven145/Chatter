@@ -126,7 +126,7 @@ namespace Chatter.MessageBrokers.Reliability.Inbox
             // message id contend on the reservation and only the winner invokes the receiver.
             if (!TryReserve(id, out var reservation))
             {
-                _logger.LogTrace($"Brokered message of type '{typeof(TMessage).Name}' with id: '{id}' was already received.");
+                _logger.InboxMessageAlreadyReceived(typeof(TMessage).Name, id);
                 return;
             }
 
@@ -148,7 +148,7 @@ namespace Chatter.MessageBrokers.Reliability.Inbox
             // whatever took its place.
             _inbox.TryUpdate(id, _clock(), reservation);
 
-            _logger.LogTrace($"Brokered message of type '{typeof(TMessage).Name}' with id: '{id}' was successfully received and added to inbox.");
+            _logger.InboxMessageReceived(typeof(TMessage).Name, id);
         }
 
         // A reservation the window still honours and a receipt still inside that window both report true; once the
@@ -269,7 +269,7 @@ namespace Chatter.MessageBrokers.Reliability.Inbox
 
             if (swept > 0)
             {
-                _logger.LogTrace($"Expired {swept} received message id(s) from the in memory inbox.");
+                _logger.InboxEntriesExpired(swept);
             }
 
             return swept;
@@ -303,7 +303,7 @@ namespace Chatter.MessageBrokers.Reliability.Inbox
                 // soft bound becomes a hard outage. The growth is bounded IN TIME, unconditionally: the window is
                 // mandatory and positive, so every one of these reservations stops being honoured once its lease
                 // elapses and is then reclaimable like any other entry.
-                _logger.LogTrace($"The in memory inbox holds {Volatile.Read(ref _count)} received message id(s), above its cap of {_maxEntries}, because every entry is still in flight.");
+                _logger.InboxOverCapInFlight(Volatile.Read(ref _count), _maxEntries);
                 return;
             }
 
@@ -346,20 +346,10 @@ namespace Chatter.MessageBrokers.Reliability.Inbox
 
         private void ReportCapEviction(int evicted)
         {
-            var report = $"The in memory inbox reached its cap of {_maxEntries} received message id(s) and evicted {evicted} unexpired one(s). "
-                       + $"Its configured deduplication window ({_deduplicationWindowInMilliseconds / MillisecondsPerMinute} minutes) is no longer being honoured under this load, so a "
-                       + $"redelivery inside that window can be handled again. Raise {nameof(ReliabilityOptions.InMemoryInboxMaxEntries)} or shorten "
-                       + $"{nameof(ReliabilityOptions.InMemoryInboxDeduplicationWindowInMinutes)}.";
-
             // Losing the advertised window is a configuration problem the operator has to see, but a store under
             // sustained pressure evicts on nearly every receipt, so the warning fires exactly once per store.
-            if (Interlocked.CompareExchange(ref _capEvictionWarned, 1, 0) == 0)
-            {
-                _logger.LogWarning(report);
-                return;
-            }
-
-            _logger.LogTrace(report);
+            var level = Interlocked.CompareExchange(ref _capEvictionWarned, 1, 0) == 0 ? LogLevel.Warning : LogLevel.Trace;
+            _logger.InboxCapEvicted(level, _maxEntries, evicted, _deduplicationWindowInMilliseconds / MillisecondsPerMinute);
         }
     }
 }

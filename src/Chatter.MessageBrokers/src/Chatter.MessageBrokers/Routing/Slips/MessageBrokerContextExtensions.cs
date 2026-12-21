@@ -81,6 +81,6 @@ namespace Chatter.MessageBrokers.Routing.Slips
         }
 
         private static void LogMalformedRoutingSlip(ILogger logger, string messageId, Exception cause = null)
-            => logger?.LogWarning(cause, $"A malformed routing slip was found on message '{messageId}'. The message will not be routed to its next destination.");
+            => logger?.MalformedRoutingSlip(cause, messageId ?? string.Empty);
     }
 }

@@ -93,7 +93,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
                                                               CircuitBreakerAdmission admission,
                                                               CancellationToken cancellationToken)
         {
-            _logger.LogInformation("Circuit Breaker admitted a HALF-OPEN trial.");
+            _logger.HalfOpenTrialAdmitted();
             await _halfOpenSemaphore.WaitAsync(cancellationToken);
 
             try
@@ -125,7 +125,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
 
             if (!_exceptionEvaluator.ShouldTrip(ex))
             {
-                _logger.LogTrace($"Circuit break not configured for exception type '{ex.GetType().FullName}'. Skipping.");
+                _logger.CircuitBreakNotConfigured(ex.GetType().FullName);
                 return false;
             }
 
@@ -136,7 +136,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
         // the store's Trial-only guard makes that a store-ENFORCED rule rather than a caller convention.
         private async Task ReportSuccessAsync(CircuitBreakerAdmission admission, CancellationToken cancellationToken)
         {
-            _logger.LogTrace("Reporting a success against the issued admission");
+            _logger.AdmissionSuccessReported();
 
             if (await _stateStore.RecordSuccessAsync(admission, _numberOfHalfOpenSuccessesToClose, cancellationToken))
             {
@@ -155,7 +155,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
                 return;
             }
 
-            _logger.LogTrace("Reporting a failure against the issued admission");
+            _logger.AdmissionFailureReported();
 
             if (await _stateStore.RecordFailureAsync(admission, ex, _numberOfFailuresBeforeOpen, cancellationToken))
             {
@@ -165,7 +165,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
 
         private void CriticalFailureNotification(object state)
         {
-            _logger.LogCritical($"Circuit breaker has been OPEN for {_timeOpenBeforeCriticalFailureNotification} seconds");
+            _logger.CircuitOpenTooLong(_timeOpenBeforeCriticalFailureNotification);
         }
 
         private void ResetOpenTimer() => _timer?.Change(Timeout.Infinite, Timeout.Infinite);

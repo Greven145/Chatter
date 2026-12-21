@@ -109,6 +109,7 @@ namespace Chatter.MessageBrokers.Tests.Diagnostics
                                      It.IsAny<Exception>(),
                                      (Func<It.IsAnyType, Exception, string>)It.IsAny<object>()))
                    .Callback(new InvocationAction(invocation => _drainFailure = (Exception)invocation.Arguments[3]));
+            _logger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
 
             _sut = new OutboxProcessor(_infrastructureProvider.Object, _logger.Object, _bodyConverterFactory.Object, _outbox.Object);
         }

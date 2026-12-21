@@ -226,7 +226,7 @@ namespace Chatter.MessageBrokers.Receiving
                 // Exceptions caught here therefore escaped the running loop, NOT the startup phase. The receive
                 // loop owns its own transient/retry/circuit-breaker handling, so anything that reaches here is a
                 // post-startup runtime fault: log it critically and let the host keep running (existing behavior).
-                _logger.LogCritical(e, "Critical unhandled error occured during {executingFunction}", nameof(MessageReceiverLoopAsync));
+                _logger.ReceiverLoopFaulted(e, nameof(MessageReceiverLoopAsync));
             }
             // INVARIANT: startup-fatal exceptions (e.g. the Azure Service Bus cross-entity-transactions guard's
             // InvalidOperationException, or any infrastructure/configuration failure surfaced before the receive
@@ -239,7 +239,7 @@ namespace Chatter.MessageBrokers.Receiving
 
         async Task StartReceiverImpl(ReceiverOptions options, CancellationToken receiverTerminationToken)
         {
-            _logger.LogInformation("Initializing '{executingFunction}' of type '{receiverMessageType}'.", nameof(BrokeredMessageReceiver<TMessage>), typeof(TMessage).Name);
+            _logger.ReceiverInitializing(nameof(BrokeredMessageReceiver<TMessage>), typeof(TMessage).Name);
 
             // INVARIANT: enter the Starting state BEFORE resolving or initializing the infrastructure receiver, so a
             // teardown that lands anywhere from here through go-live observes Starting (not NotStarted), serializes on the
@@ -249,7 +249,7 @@ namespace Chatter.MessageBrokers.Receiving
             // an already-started receiver — abandon that. NotStarted is the only legal predecessor of Starting.
             if (Interlocked.CompareExchange(ref _lifecycle, LifecycleStarting, LifecycleNotStarted) != LifecycleNotStarted)
             {
-                _logger.LogInformation("'{executingFunction}' of type '{receiverMessageType}' was torn down before startup could begin; abandoning startup.", nameof(BrokeredMessageReceiver<TMessage>), typeof(TMessage).Name);
+                _logger.ReceiverTornDownBeforeStartup(nameof(BrokeredMessageReceiver<TMessage>), typeof(TMessage).Name);
                 return;
             }
 
@@ -288,7 +288,7 @@ namespace Chatter.MessageBrokers.Receiving
                     $"ReceiverOptions.MaxConcurrentCalls must be at least 1 for receiver '{options.MessageReceiverPath}'; found {_maxConcurrentCalls}. Configure a value >= 1.");
             }
 
-            _logger.LogTrace("Initializing messaging infrastructure");
+            _logger.InfrastructureInitializing();
             // INVARIANT: blocking infrastructure I/O on the startup-owned LOCAL, gate NOT held. If this throws
             // (startup-fatal), nothing was ever published to _infrastructureReceiver, there is nothing to surrender, the
             // local is GC'd, IsReceiving never becomes true, and the exception propagates to the caller exactly as before.
@@ -310,12 +310,12 @@ namespace Chatter.MessageBrokers.Receiving
                 }
                 catch (Exception disposalError)
                 {
-                    _logger.LogWarning(disposalError, "Failed to dispose the startup-owned infrastructure receiver after initialization faulted; surfacing the original initialization failure.");
+                    _logger.StartupInfrastructureReceiverDisposalFailed(disposalError);
                 }
 
                 throw;
             }
-            _logger.LogTrace("Successfully initialized messaging infrastructure");
+            _logger.InfrastructureInitialized();
 
             _logger.LogDebug("Receiver options: Infrastructure type: '{infrastructureType}', Transaction Mode: '{transactionMode}', Message receiver: '{messageReceiverPath}', Deadletter queue: '{deadLetterQueuePath}', Error queue: '{errorQueuePath}', Max receive attempts: '{maxReceiveAttempts}', Message sent from: '{sendingPath}', Max Concurrent Receives: '{maxConcurrentCalls}'",
                 _options.InfrastructureType, options.TransactionMode, options.MessageReceiverPath, options.DeadLetterQueuePath, options.ErrorQueuePath, options.MaxReceiveAttempts, options.SendingPath, _maxConcurrentCalls);
@@ -352,7 +352,7 @@ namespace Chatter.MessageBrokers.Receiving
                     // nothing (its claim is unclaimed), so this is the path that actually quiesces the real infra.
                     // TearDownInfrastructureAsync is idempotent (CAS on _infrastructureDisposed) and runs under this same
                     // gate acquisition, so the claim+dispose sequence stays gate-serialized and atomic.
-                    _logger.LogInformation("'{executingFunction}' of type '{receiverMessageType}' was torn down during startup; surrendering the startup-owned infrastructure receiver at the recorded teardown strength and abandoning go-live without constructing the receive loop.", nameof(BrokeredMessageReceiver<TMessage>), typeof(TMessage).Name);
+                    _logger.ReceiverTornDownDuringStartup(nameof(BrokeredMessageReceiver<TMessage>), typeof(TMessage).Name);
                     _infrastructureReceiver = infra;
                     await TearDownInfrastructureAsync().ConfigureAwait(false);
                     return;
@@ -381,9 +381,9 @@ namespace Chatter.MessageBrokers.Receiving
                 return;
             }
 
-            _logger.LogInformation("'{executingFunction}' has started receiving messages of type '{receiverMessageType}'.", nameof(BrokeredMessageReceiver<TMessage>), typeof(TMessage).Name);
+            _logger.ReceiverStarted(nameof(BrokeredMessageReceiver<TMessage>), typeof(TMessage).Name);
             await _messageReceiverLoop;
-            _logger.LogInformation("'{executingFunction}' for messages of type '{receiverMessageType}' is shutting down.", nameof(BrokeredMessageReceiver<TMessage>), typeof(TMessage).Name);
+            _logger.ReceiverShuttingDown(nameof(BrokeredMessageReceiver<TMessage>), typeof(TMessage).Name);
         }
 
         // INVARIANT: the per-entrypoint infrastructure teardown call differs (StopReceiver stops the receiver,
@@ -568,7 +568,7 @@ namespace Chatter.MessageBrokers.Receiving
             {
                 // Swallow-and-finalize: a throwing infra DisposeAsync must NOT propagate out of teardown and the claim stays
                 // latched so the disposal is single-shot. Log the infra fault so it is observable, then complete teardown.
-                _logger.LogError(infrastructureDisposalError, "Infrastructure receiver disposal faulted during teardown; swallowed so teardown completes terminally and is not retried.");
+                _logger.InfrastructureReceiverDisposalFailed(infrastructureDisposalError);
             }
         }
 
@@ -605,7 +605,7 @@ namespace Chatter.MessageBrokers.Receiving
             {
                 // A non-OCE loop fault surfaced from the await. The loop epilogue already LogCritical'd it, so log only
                 // at Trace here (loud re-logging would double-report); observe-and-swallow so teardown completes.
-                _logger.LogTrace(ex, "Receive loop faulted during shutdown; observed and swallowed so teardown completes.");
+                _logger.ReceiveLoopFaultedDuringShutdown(ex);
             }
 
             // INVARIANT: drain any worker tasks still in flight before disposing the semaphore / token source so no
@@ -660,7 +660,7 @@ namespace Chatter.MessageBrokers.Receiving
                 {
                     // Swallow-and-finalize: a throwing infra StopReceiver() must NOT propagate out of teardown. Log it so it
                     // is observable, then complete teardown so the terminal transition still latches.
-                    _logger.LogError(infrastructureStopError, "Infrastructure receiver StopReceiver faulted during teardown; swallowed so teardown completes terminally.");
+                    _logger.InfrastructureReceiverStopFailed(infrastructureStopError);
                 }
             }
         }
@@ -733,7 +733,7 @@ namespace Chatter.MessageBrokers.Receiving
                     {
                         // A failure to RECEIVE (no messageContext) is handled inline on the loop thread, mirroring the
                         // original error ladder's messageContext == null branch, then the slot is released.
-                        _logger.LogError(e, "Error receiving brokered message");
+                        _logger.MessageReceiveFailed(e);
                         ReleaseConcurrencySlot();
                         slotAcquired = false;
                     }
@@ -751,7 +751,7 @@ namespace Chatter.MessageBrokers.Receiving
                         continue;
                     }
 
-                    _logger.LogTrace("Message received successfully");
+                    _logger.MessageReceived();
                     SpawnProcessingWorker(messageContext, transactionContext);
                 }
             }
@@ -795,7 +795,7 @@ namespace Chatter.MessageBrokers.Receiving
                 var criticalFault = Interlocked.CompareExchange(ref _workerCriticalFault, null, null);
                 if (criticalFault != null)
                 {
-                    _logger.LogCritical(criticalFault, "Receiver is unable continue due to critical error");
+                    _logger.ReceiverCriticalFailure(criticalFault);
                     await _criticalFailureNotifier.Notify(new FailureContext(null, this.ErrorQueueName, "Critical error occurred", criticalFault, -1, null)).ConfigureAwait(false);
                 }
 
@@ -852,7 +852,7 @@ namespace Chatter.MessageBrokers.Receiving
             try
             {
                 await ProcessMessageAsync(messageContext, transactionContext, workerToken);
-                _logger.LogTrace("Message processed successfully");
+                _logger.MessageProcessed();
             }
             // INVARIANT: THE single choke point at which the diagnostics half observes a delivery fault. A C#
             // exception FILTER runs during the FIRST PASS of exception handling — before the stack unwinds and
@@ -888,13 +888,13 @@ namespace Chatter.MessageBrokers.Receiving
             }
             catch (PoisonedMessageException e)
             {
-                _logger.LogError(e, "Poisoned message received. Deadlettering.");
+                _logger.PoisonedMessageDeadlettering(e);
                 RecordReceiveSettlement(BrokerDiagnostics.Settlements.Deadletter);
                 await TryDeadletterWithRecoveryAsync(messageContext, transactionContext, e, workerToken);
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error processing brokered message");
+                _logger.MessageProcessingFailed(e);
 
                 // INVARIANT: the generic processing-error recovery ladder must not let an UNEXPECTED fault escape the
                 // worker. TryAck/TryNack/TryDeadletter/TryExecuteFailedRecoveryAction each catch internally, but the
@@ -943,7 +943,7 @@ namespace Chatter.MessageBrokers.Receiving
                     // it critically — matching the serial loop's visibility — instead of letting the worker fault silently
                     // and the unsettled message look healthy. The loop is unaffected; this single message's settlement
                     // failure is now observable in logs rather than swallowed by the worker drain.
-                    _logger.LogCritical(recoveryError, "Unrecoverable failure settling brokered message after a processing error; message may remain unsettled");
+                    _logger.SettlementRecoveryFailed(recoveryError);
                 }
             }
             finally
@@ -990,7 +990,7 @@ namespace Chatter.MessageBrokers.Receiving
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error signaling the release of a brokered message delivery");
+                _logger.DeliveryReleaseSignalFailed(e);
             }
         }
 
@@ -1049,12 +1049,12 @@ namespace Chatter.MessageBrokers.Receiving
             // MustRethrowTheShutdownCancellationUnchanged.
             catch (Exception e) when (IsShutdownCancellation(e, receiverTokenSource))
             {
-                _logger.LogDebug(e, "Dispatch of brokered message was cancelled because the receiver is shutting down.");
+                _logger.DispatchCancelledByShutdown(e);
                 throw;
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error dispatching brokered message to handler(s)");
+                _logger.DispatchFailed(e);
                 throw;
             }
         }
@@ -1156,7 +1156,7 @@ namespace Chatter.MessageBrokers.Receiving
             }
             catch (Exception settlementFault)
             {
-                _logger.LogError(settlementFault, failureDescription);
+                _logger.SettlementFaulted(settlementFault, failureDescription);
                 RetainSettlementFailure(settlementFault, settlementToken);
                 return SettlementResult.Failed(failureDescription);
             }
@@ -1167,7 +1167,7 @@ namespace Chatter.MessageBrokers.Receiving
             // deliberately silent — collapsing the two is the defect this outcome type exists to remove.
             if (settlementResult.Outcome == SettlementOutcome.Failed)
             {
-                _logger.LogError("{FailureDescription}: {SettlementReason}", failureDescription, settlementResult.Reason);
+                _logger.SettlementReportedFailed(failureDescription, settlementResult.Reason);
                 RetainSettlementFailure(BrokerDiagnostics.ErrorTypes.SettlementFailed, settlementResult.Reason);
             }
 
@@ -1289,7 +1289,7 @@ namespace Chatter.MessageBrokers.Receiving
                     }
                     catch (Exception quiesceError)
                     {
-                        _logger.LogError(quiesceError, "Synchronous receiver teardown faulted; swallowed so Dispose does not throw and the receiver still completes terminally.");
+                        _logger.SynchronousTeardownFailed(quiesceError);
                     }
                 }
 

@@ -18,17 +18,17 @@ namespace Chatter.MessageBrokers.Routing.Slips
 
         public async Task Handle(TMessage message, IMessageHandlerContext messageHandlerContext, CommandHandlerDelegate next)
         {
-            _logger.LogDebug($"Entering {nameof(RoutingSlipBehavior<TMessage>)}.");
+            _logger.RoutingSlipBehaviorEntering();
             if (!(messageHandlerContext is IMessageBrokerContext messageBrokerContext))
             {
-                _logger.LogTrace($"No brokered message context found. Continuing pipeline execution.");
+                _logger.NoBrokeredMessageContext();
                 await next().ConfigureAwait(false);
                 return;
             }
 
             if (!(messageBrokerContext.TryGetRoutingSlip(_logger, out var theSlip)))
             {
-                _logger.LogTrace($"No routing slip found. Continuing pipeline execution.");
+                _logger.NoRoutingSlip();
                 await next().ConfigureAwait(false);
                 return;
             }
@@ -37,29 +37,29 @@ namespace Chatter.MessageBrokers.Routing.Slips
 
             if (theSlip.Route?.FirstOrDefault() == null)
             {
-                _logger.LogTrace($"No routes left in routing slip. Continuing pipeline execution.");
+                _logger.RoutingSlipExhausted();
                 await next().ConfigureAwait(false);
                 return;
             }
 
-            _logger.LogDebug("Continuing pipeline execution.");
+            _logger.PipelineContinuing();
             await next().ConfigureAwait(false);
 
             try
             {
-                _logger.LogTrace($"Sending message to '{theSlip.Route?.FirstOrDefault()?.DestinationPath}'");
+                _logger.RoutingSlipSending(theSlip.Route?.FirstOrDefault()?.DestinationPath ?? string.Empty);
                 await messageHandlerContext.Send(message, theSlip).ConfigureAwait(false);
-                _logger.LogDebug("Sent message to next routing slip destination");
+                _logger.RoutingSlipSent();
 
             }
             catch (Exception e)
             {
-                _logger.LogTrace(e, $"Error routing message '{typeof(TMessage).Name}' to next routing slip destination ({theSlip.Route?.FirstOrDefault().DestinationPath})");
+                _logger.RoutingSlipSendFailed(e, typeof(TMessage).Name, theSlip.Route?.FirstOrDefault().DestinationPath ?? string.Empty);
                 throw;
             }
             finally
             {
-                _logger.LogDebug($"Finishing {nameof(RoutingSlipBehavior<TMessage>)}.");
+                _logger.RoutingSlipBehaviorFinishing();
             }
         }
     }

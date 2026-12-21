@@ -22,16 +22,16 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
         public async Task Handle(TMessage message, IMessageHandlerContext messageHandlerContext, CommandHandlerDelegate next)
         {
             await next();
-            _logger.LogTrace($"Processing outbox messages via {nameof(OutboxProcessingBehavior<TMessage>)}.");
+            _logger.OutboxProcessingBehaviorProcessing();
             if (messageHandlerContext.Container.TryGet<TransactionContext>(out var transactionContext))
             {
                 transactionContext.Container.TryGet<Guid>("CurrentTransactionId", out var persistanceTransactionId);
-                _logger.LogTrace($"Retrieved transaction id '{persistanceTransactionId}' from {nameof(TransactionContext)}.");
+                _logger.TransactionIdRetrieved(persistanceTransactionId);
                 await _outboxProcessor.ProcessBatch(persistanceTransactionId, messageHandlerContext?.CancellationToken ?? default);
             }
             else
             {
-                _logger.LogTrace($"No {nameof(TransactionContext)} found. Unable to process outbox messages.");
+                _logger.NoTransactionContext();
             }
         }
     }

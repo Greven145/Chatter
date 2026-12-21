@@ -294,6 +294,7 @@ namespace Chatter.MessageBrokers.Tests.Receiving.UsingBrokeredMessageReceiver
                 infraReceiver.Enqueue(BuildContext());
 
             var logger = new Mock<ILogger<BrokeredMessageReceiver<FakeMessage>>>();
+            logger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
             var dispatcher = new Mock<IReceivedMessageDispatcher>();
             var sut = CreateSut(new InMemoryMessagingInfrastructureProvider(infraReceiver), dispatcher, logger.Object);
 
@@ -327,6 +328,7 @@ namespace Chatter.MessageBrokers.Tests.Receiving.UsingBrokeredMessageReceiver
                 infraReceiver.Enqueue(BuildContext());
 
             var logger = new Mock<ILogger<BrokeredMessageReceiver<FakeMessage>>>();
+            logger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
             var dispatcher = new Mock<IReceivedMessageDispatcher>();
             var sut = CreateSut(new InMemoryMessagingInfrastructureProvider(infraReceiver), dispatcher, logger.Object);
 

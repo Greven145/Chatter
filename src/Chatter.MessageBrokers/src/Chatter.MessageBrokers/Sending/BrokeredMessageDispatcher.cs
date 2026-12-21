@@ -258,7 +258,7 @@ namespace Chatter.MessageBrokers.Sending
 
             if (options.MessageContext.TryGetValue(MessageContext.InfrastructureType, out var unreadableInfrastructureType) && unreadableInfrastructureType != null)
             {
-                _logger.LogWarning($"The message context carries a '{MessageContext.InfrastructureType}' of kind '{unreadableInfrastructureType.GetType()}' rather than a string. Dispatching via the default messaging infrastructure.");
+                _logger.InfrastructureTypeUnreadable(MessageContext.InfrastructureType, unreadableInfrastructureType.GetType());
             }
 
             return null;

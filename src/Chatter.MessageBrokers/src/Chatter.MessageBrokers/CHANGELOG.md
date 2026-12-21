@@ -17,6 +17,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 - When reflection-based serialization is off, as under Native AOT and in a trimmed app that is not Native AOT, Chatter serializes with source-generated metadata only. A type that no context added through `WithAotJsonSerialization` declares throws `NotSupportedException` when it is serialized, and the host fails to start with `InvalidOperationException` if no context was added. With reflection-based serialization on, serialization is unchanged.
 - The `[BrokeredMessage]` scanning registrations, `AddMessageBrokers` among them, carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`. A trimmed or Native AOT app that calls them gets IL2026 or IL3050 build warnings. An app that is not trimmed is unaffected.
 - The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
+- Log events use source-generated logging. The rendered message text is unchanged. Each event now carries an event id and an event name, and a log message that held values inline, such as a message id or a retry count, now gives those values as structured properties. A log message whose level is disabled no longer builds its text.
 
 ## [0.35.3] - 2026-09-25
 
