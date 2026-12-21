@@ -1,6 +1,7 @@
 using Chatter.MessageBrokers.Context;
 using Chatter.MessageBrokers.Receiving;
 using FluentAssertions;
+using System;
 using Xunit;
 
 namespace Chatter.MessageBrokers.Tests.Context.UsingTransactionContext
@@ -35,5 +36,26 @@ namespace Chatter.MessageBrokers.Tests.Context.UsingTransactionContext
         [Fact]
         public void MustExposeContextContainer()
             => new TransactionContext().Container.Should().NotBeNull();
+
+        [Fact]
+        public void MustExposeTheSameContextContainerOnEveryRead()
+        {
+            var sut = new TransactionContext();
+            sut.Container.Include("value");
+
+            sut.Container.Should().BeSameAs(sut.Container);
+            sut.Container.Get<string>().Should().Be("value");
+        }
+
+        [Fact]
+        public void MustNotAllocateAContextContainerUntilItIsRead()
+        {
+            new TransactionContext();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+
+            _ = new TransactionContext("receiver", TransactionMode.None);
+
+            (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThanOrEqualTo(40);
+        }
     }
 }

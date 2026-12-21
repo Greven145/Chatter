@@ -347,6 +347,46 @@ namespace Chatter.MessageBrokers.Tests.Recovery.CircuitBreaker.UsingInMemoryCirc
             _sut.LastException.Should().BeSameAs(ex);
         }
 
+        [Fact]
+        public async Task MustCarryTheLatestLastExceptionOnTheNextClosedAdmission()
+        {
+            var ex = new FakeRecoverableException("failure");
+            var execute = await _sut.AdmitAsync(TimeSpan.Zero, CancellationToken.None);
+            await _sut.RecordFailureAsync(execute, ex, failuresToOpen: 2, CancellationToken.None);
+
+            var next = await _sut.AdmitAsync(TimeSpan.Zero, CancellationToken.None);
+
+            next.Verdict.Should().Be(CircuitBreakerVerdict.Execute);
+            next.LastException.Should().BeSameAs(ex);
+        }
+
+        [Fact]
+        public async Task MustIssueANewEpisodeOnTheClosedAdmissionAfterTheCircuitClosesAgain()
+        {
+            var first = await _sut.AdmitAsync(TimeSpan.Zero, CancellationToken.None);
+            var trial = await DriveToTrialAsync();
+            await _sut.RecordSuccessAsync(trial, successesToClose: 1, CancellationToken.None);
+
+            var next = await _sut.AdmitAsync(TimeSpan.Zero, CancellationToken.None);
+
+            next.Verdict.Should().Be(CircuitBreakerVerdict.Execute);
+            next.Episode.Should().NotBe(first.Episode);
+        }
+
+        [Fact]
+        public async Task MustNotAllocateForARepeatedAdmissionWhileTheCircuitIsUnchanged()
+        {
+            await _sut.AdmitAsync(TimeSpan.Zero, CancellationToken.None);
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100; i++)
+            {
+                _ = _sut.AdmitAsync(TimeSpan.Zero, CancellationToken.None);
+            }
+
+            (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        }
+
         // Arranges an open circuit through the store's OWN adjudication rather than a transition command,
         // because there is no command to arrange with: a failure reported under the admission the store just
         // issued is the only way an open circuit comes about. The admission returned is the one the report
