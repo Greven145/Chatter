@@ -84,7 +84,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
             // The log's own guard lives INSIDE GuardedRelayLog — the same swallow, for the same reason (a broken
             // logging sink may not wedge the change-feed pump), applied by construction at every log site in this
             // module rather than re-written per call site.
-            _log.Error(exception, "The Cosmos Outbox Relay change feed faulted on lease {LeaseToken}; that lease does not advance until the fault clears, so every later pending Outbox Document in its partition range stays undrained.", leaseToken);
+            _log.Write(static (logger, a) => logger.ChangeFeedFaulted(a.exception, a.leaseToken), (exception, leaseToken));
 
             return Task.CompletedTask;
         }

@@ -199,10 +199,8 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
             // ALWAYS-ON, at Error, through the guarded sink: a meter-less application has no other channel, and a
             // relay that silently stopped publishing a lease would be indistinguishable from one with nothing to
             // publish. The confirmation fault rides along because it is the defect an operator has to go and fix.
-            _log.Error(confirmationFailure,
-                       "The Cosmos Outbox Relay suspended draining lease {LeaseToken} after {ConfirmationFailureCount} consecutive confirmation failures. Its messages published but could not be marked delivered, so every redrain republished them; draining resumes once a confirmation succeeds.",
-                       leaseToken,
-                       nextState.ConsecutiveConfirmationFailures);
+            _log.Write(static (logger, a) => logger.LeaseDrainSuspended(a.confirmationFailure, a.leaseToken, a.ConsecutiveConfirmationFailures),
+                       (confirmationFailure, leaseToken, nextState.ConsecutiveConfirmationFailures));
         }
 
         /// <summary>
@@ -284,7 +282,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
 
             // Reported only for a lease that WAS suspended. A healthy lease confirms on every batch it drains, so
             // reporting each one would drown the suspension report this exists to close.
-            _log.Information("The Cosmos Outbox Relay resumed draining lease {LeaseToken}: a confirmation succeeded, so its documents are being marked delivered again.", leaseToken);
+            _log.Write(static (logger, token) => logger.LeaseDrainResumed(token), leaseToken);
         }
 
         // The per-lease state. Entries exist only for leases CURRENTLY failing.

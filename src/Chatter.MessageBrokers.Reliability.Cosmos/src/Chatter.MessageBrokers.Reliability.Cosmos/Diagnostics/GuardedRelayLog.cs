@@ -23,9 +23,10 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Diagnostics
     /// INVARIANT: the sink is OPTIONAL. A null logger is a silent no-op, and the null check happens BEFORE the message
     /// template's arguments are packed, so an application that wired no logger pays one reference comparison and
     /// allocates nothing (the same off-cost the diagnostics guards keep, ADR-0010 R1).
-    /// INVARIANT: logging goes through the STRUCTURED message-template overloads only — never string interpolation,
-    /// which would render the message before the level is checked. The arity-specific overloads exist for that reason
-    /// AND to keep the params-array off the null-logger path.
+    /// INVARIANT: logging goes through <see cref="Write{TArgs}"/> with a source-generated log method, or through the
+    /// STRUCTURED message-template overloads — never string interpolation, which would render the message before the
+    /// level is checked. The arity-specific overloads exist for that reason AND to keep the params-array off the
+    /// null-logger path. No test pins the absence of interpolation.
     /// This type changes NOTHING about WHAT is logged: same level, same template, same arguments, same exception.
     /// </remarks>
     internal readonly struct GuardedRelayLog
@@ -33,6 +34,32 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos.Diagnostics
         private readonly ILogger _logger;
 
         internal GuardedRelayLog(ILogger logger) => _logger = logger;
+
+        /// <summary>Hands the sink to <paramref name="write"/>, normally a source-generated log method.</summary>
+        /// <remarks>
+        /// INVARIANT: <paramref name="write"/> runs inside the same swallow as every other method here, and is not
+        /// invoked without a logger. Pinned by WhenWritingThroughAGeneratedLogMethod.MustSwallowASinkThrow, which
+        /// goes red when the try/catch is removed, and MustNotInvokeTheWriterWhenNoLoggerWasSupplied, which goes red
+        /// when the null check is removed. Pass a static lambda and a value-tuple so the null-logger path allocates
+        /// nothing.
+        /// </remarks>
+        internal void Write<TArgs>(Action<ILogger, TArgs> write, TArgs args)
+        {
+            ILogger logger = _logger;
+            if (logger is null)
+            {
+                return;
+            }
+
+            try
+            {
+                write(logger, args);
+            }
+            catch (Exception)
+            {
+                // Swallowed, and deliberately not re-reported: the sink that just faulted is the only one there is.
+            }
+        }
 
         /// <summary>Reports <paramref name="exception"/> at <see cref="LogLevel.Error"/> under a constant template.</summary>
         internal void Error(Exception exception, string messageTemplate)

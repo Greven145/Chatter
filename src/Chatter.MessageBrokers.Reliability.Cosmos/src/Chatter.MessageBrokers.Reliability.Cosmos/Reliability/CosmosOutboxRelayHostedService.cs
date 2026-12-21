@@ -162,7 +162,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
             {
                 foreach (Exception stopFailure in await StopTrackedProcessorsAsync().ConfigureAwait(false))
                 {
-                    _log.Error(stopFailure, "The Cosmos Outbox Relay host could not stop a change-feed processor while cleaning up after a failed start; the cleanup failure is swallowed so the start failure stays the one the host reports.");
+                    _log.Write(static (logger, failure) => logger.RelayHostCleanupStopFailed(failure), stopFailure);
                 }
 
                 ExceptionDispatchInfo.Capture(startFailure).Throw();
