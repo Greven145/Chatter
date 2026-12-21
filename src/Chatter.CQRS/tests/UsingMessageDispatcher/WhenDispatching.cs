@@ -70,6 +70,20 @@ namespace Chatter.CQRS.Tests.UsingMessageDispatcher
             _messageHandlerContext.Object.Container.TryGet<IExternalDispatcher>(out var _).Should().BeFalse();
         }
 
+        [Fact]
+        public async Task MustDispatchThroughCustomDispatcherReturnedByBuiltInProvider()
+        {
+            var @event = new FakeEvent();
+            var custom = new Mock<IDispatchMessages>();
+            custom.SetupGet(d => d.DispatchType).Returns(typeof(IEvent));
+            custom.Setup(d => d.Dispatch(@event, _messageHandlerContext.Object)).Returns(Task.CompletedTask);
+            var sut = new MessageDispatcher(new MessageDispatcherProvider(new[] { custom.Object }), _externalDispatcher.Object);
+
+            await sut.Dispatch(@event, _messageHandlerContext.Object);
+
+            custom.Verify(d => d.Dispatch(@event, _messageHandlerContext.Object), Times.Once());
+        }
+
         private class FakeEvent : IEvent { }
     }
 }

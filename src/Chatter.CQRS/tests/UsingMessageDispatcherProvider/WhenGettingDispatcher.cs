@@ -67,6 +67,11 @@ namespace Chatter.CQRS.Tests.UsingMessageDispatcherProvider
             => FluentActions.Invoking(() => _sut.GetDispatcher<IMessage>()).Should().ThrowExactly<KeyNotFoundException>();
 
         [Fact]
+        public void MustNameDispatcherInterfaceAndMessageTypeWhenNoDispatchTypeMatches()
+            => FluentActions.Invoking(() => _sut.GetDispatcher<ClassWithMultipleImplementedInterfaces>()).Should().ThrowExactly<KeyNotFoundException>()
+                .WithMessage("No IDispatchMessages exists for type 'ClassWithMultipleImplementedInterfaces'.");
+
+        [Fact]
         public void MustGetDispatcherByDispatchTypeThatMatchesFirstMatchingImplementedInterface()
         {
             var dispatcher = _sut.GetDispatcher<FakeEventThatImplementsMany>();
