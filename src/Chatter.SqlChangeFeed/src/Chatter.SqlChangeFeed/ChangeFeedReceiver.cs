@@ -45,38 +45,38 @@ namespace Chatter.SqlChangeFeed
 
             if (totalChangeCount == 0)
             {
-                _logger.LogTrace("No inserted or deleted records contained in {CommandType}", nameof(ProcessChangeFeedCommand<TRowChangeData>));
+                _logger.NoChangesInCommand(nameof(ProcessChangeFeedCommand<TRowChangeData>));
                 return;
             }
 
             int inserted = 0, updated = 0, deleted = 0;
-            _logger.LogTrace("Processing {TotalNumChanges} changes from Change Feed", totalChangeCount);
+            _logger.ProcessingChanges(totalChangeCount);
             foreach(var changeFeedItem in payload.Changes)
             {
                 if (changeFeedItem.Inserted != null && changeFeedItem.Deleted != null)
                 {
                     await dispatcher.Dispatch(new RowUpdatedEvent<TRowChangeData>(changeFeedItem.Inserted, changeFeedItem.Deleted), messageContext).ConfigureAwait(false);
-                    _logger.LogTrace("Processed UPDATE from change feed");
+                    _logger.ProcessedUpdate();
                     updated++;
                 }
                 else if (changeFeedItem.Inserted != null && changeFeedItem.Deleted == null)
                 {
                     await dispatcher.Dispatch(new RowInsertedEvent<TRowChangeData>(changeFeedItem.Inserted), messageContext).ConfigureAwait(false);
-                    _logger.LogTrace("Processed INSERT from change feed");
+                    _logger.ProcessedInsert();
                     inserted++;
                 }
                 else if (changeFeedItem.Inserted == null && changeFeedItem.Deleted != null)
                 {
                     await dispatcher.Dispatch(new RowDeletedEvent<TRowChangeData>(changeFeedItem.Deleted), messageContext).ConfigureAwait(false);
-                    _logger.LogTrace("Processed DELETE from change feed");
+                    _logger.ProcessedDelete();
                     deleted++;
                 }
                 else
                 {
-                    _logger.LogWarning("No changes to process in Change Feed");
+                    _logger.NoChangesInChangeFeedItem();
                 }
             }
-            _logger.LogTrace("Finished processing {TotalNumChanges} changes. {NumInserts} inserts, {NumUpdates} updates, {NumDeletes} deletes.", totalChangeCount, inserted, updated, deleted);
+            _logger.FinishedProcessingChanges(totalChangeCount, inserted, updated, deleted);
         }
     }
 }
