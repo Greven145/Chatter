@@ -7,17 +7,19 @@ namespace Chatter.CQRS.Context
     /// Contains context used to extend functionality
     /// </summary>
     /// <remarks>
-    /// A <see cref="ContextContainer"/> stores a plain <see cref="Dictionary{TKey, TValue}"/>, takes no lock and
+    /// A <see cref="ContextContainer"/> stores its entries in a plain array, takes no lock and
     /// provides no synchronization of any kind on any of its members.
     /// Never use one container from two threads at the same time: concurrent use is undefined and can corrupt the
-    /// underlying dictionary. Await each nested dispatch before starting the next, and do not capture a Message
+    /// underlying storage. Await each nested dispatch before starting the next, and do not capture a Message
     /// Context - or its container - into work that runs alongside its dispatch. A nested dispatch that runs against
     /// the caller's own container is expected, and is safe when it is awaited; the hazard is simultaneity, not reuse.
     /// See ADR-0011 for the rationale.
     /// </remarks>
     public class ContextContainer
     {
-        private readonly Dictionary<string, object> _context = new Dictionary<string, object>();
+        // ponytail: linear search, ordinal keys; contexts hold a handful of entries. Use a Dictionary if one grows past ~16.
+        private KeyValuePair<string, object>[] _entries;
+        private int _count;
         private readonly ContextContainer _inheritedContext;
 
         /// <summary>
@@ -106,8 +108,10 @@ namespace Chatter.CQRS.Context
 
         private LookupOutcome FindTypedValue<T>(string fullQualifiedNamespaceOfType, out T result, out object storedValue)
         {
-            if (_context.TryGetValue(fullQualifiedNamespaceOfType, out var value))
+            var index = IndexOf(fullQualifiedNamespaceOfType);
+            if (index >= 0)
             {
+                var value = _entries[index].Value;
                 storedValue = value;
 
                 if (value is T typedValue)
@@ -146,8 +150,41 @@ namespace Chatter.CQRS.Context
         /// <typeparam name="T">The type of context to be included</typeparam>
         /// <param name="fullQualifiedNamespaceOfType">The fully qualified type name of the context object to get from the container</param>
         /// <param name="t">The context to include</param>
-        public void Include<T>(string fullQualifiedNamespaceOfType, T t) 
-            => _context[fullQualifiedNamespaceOfType] = t;
+        public void Include<T>(string fullQualifiedNamespaceOfType, T t)
+        {
+            var index = IndexOf(fullQualifiedNamespaceOfType);
+            if (index >= 0)
+            {
+                _entries[index] = new KeyValuePair<string, object>(fullQualifiedNamespaceOfType, t);
+                return;
+            }
+
+            if (_entries is null)
+            {
+                _entries = new KeyValuePair<string, object>[4];
+            }
+            else if (_count == _entries.Length)
+            {
+                Array.Resize(ref _entries, _count * 2);
+            }
+
+            _entries[_count++] = new KeyValuePair<string, object>(fullQualifiedNamespaceOfType, t);
+        }
+
+        private int IndexOf(string key)
+        {
+            ArgumentNullException.ThrowIfNull(key);
+
+            for (var i = 0; i < _count; i++)
+            {
+                if (string.Equals(_entries[i].Key, key))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
 
         /// <summary>
         /// Gets context of type <typeparamref name="T"/> from the container. If it doesn't exist, uses <see cref="default{T}"/> to create a new instance
