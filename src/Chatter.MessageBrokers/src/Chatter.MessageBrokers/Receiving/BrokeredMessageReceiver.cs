@@ -149,6 +149,7 @@ namespace Chatter.MessageBrokers.Receiving
         private CriticalReceiverException _workerCriticalFault;
         private readonly MessageBrokerOptions _messageBrokerOptions;
         private readonly IRecoveryStrategy _recoveryStrategy;
+        private readonly IStatefulRecoveryStrategy _statefulRecovery;
         private readonly IReceivedMessageDispatcher _receivedMessageDispatcher;
         private readonly IMaxReceivesExceededAction _failedRecoveryAction;
         private readonly ICriticalFailureNotifier _criticalFailureNotifier;
@@ -185,6 +186,7 @@ namespace Chatter.MessageBrokers.Receiving
             _criticalFailureNotifier = criticalFailureNotifier ?? throw new ArgumentNullException(nameof(criticalFailureNotifier));
             _messageBrokerOptions = messageBrokerOptions ?? throw new ArgumentNullException(nameof(messageBrokerOptions));
             _recoveryStrategy = recoveryStrategy ?? throw new ArgumentNullException(nameof(recoveryStrategy));
+            _statefulRecovery = recoveryStrategy as IStatefulRecoveryStrategy;
             _receivedMessageDispatcher = receivedMessageDispatcher ?? throw new ArgumentNullException(nameof(receivedMessageDispatcher));
         }
 
@@ -707,7 +709,10 @@ namespace Chatter.MessageBrokers.Receiving
                     {
                         _messageReceiverLoopTokenSource.Token.ThrowIfCancellationRequested();
 
-                        messageContext = await _recoveryStrategy.ExecuteAsync(() => _infrastructureReceiver.ReceiveMessageAsync(transactionContext, _messageReceiverLoopTokenSource.Token), _messageReceiverLoopTokenSource.Token);
+                        messageContext = await ExecuteWithRecoveryAsync(
+                            static s => s.self._infrastructureReceiver.ReceiveMessageAsync(s.transactionContext, s.self._messageReceiverLoopTokenSource.Token),
+                            (self: this, transactionContext),
+                            _messageReceiverLoopTokenSource.Token);
                     }
                     catch (CriticalReceiverException)
                     {
@@ -1103,12 +1108,12 @@ namespace Chatter.MessageBrokers.Receiving
             }
 
             using var localTransaction = _infrastructureReceiver.CreateLocalTransaction(transactionContext);
-            await _recoveryStrategy.ExecuteAsync(async () =>
+            await ExecuteWithRecoveryAsync(static async s =>
                 {
-                    BeginReceiveAttempt(messageContext);
-                    await DispatchReceivedMessageAsync(brokeredMessagePayload, messageContext, receiverTokenSource);
+                    BeginReceiveAttempt(s.messageContext);
+                    await s.self.DispatchReceivedMessageAsync(s.brokeredMessagePayload, s.messageContext, s.receiverTokenSource);
                     return true;
-                }, receiverTokenSource);
+                }, (self: this, messageContext, brokeredMessagePayload, receiverTokenSource), receiverTokenSource);
 
             if (!receiverTokenSource.IsCancellationRequested)
             {
@@ -1141,13 +1146,13 @@ namespace Chatter.MessageBrokers.Receiving
         // The two failure shapes are retained IDENTICALLY: a settlement that THREW, and a settlement the
         // infrastructure ANSWERED as Failed without raising anything. Only the first carries an exception, so only
         // the first stamps an exception span event; both owe the receive metric an error.type.
-        private async Task<SettlementResult> TrySettleWithRecoveryAsync(Func<Task<SettlementResult>> settle, string failureDescription, CancellationToken settlementToken)
+        private async Task<SettlementResult> TrySettleWithRecoveryAsync<TState>(Func<TState, Task<SettlementResult>> settle, TState state, string failureDescription, CancellationToken settlementToken)
         {
             SettlementResult settlementResult;
 
             try
             {
-                settlementResult = await _recoveryStrategy.ExecuteAsync(settle, settlementToken);
+                settlementResult = await ExecuteWithRecoveryAsync(settle, state, settlementToken);
             }
             catch (Exception settlementFault)
             {
@@ -1169,21 +1174,33 @@ namespace Chatter.MessageBrokers.Receiving
             return settlementResult;
         }
 
+        private Task<TResult> ExecuteWithRecoveryAsync<TState, TResult>(Func<TState, Task<TResult>> action, TState state, CancellationToken token)
+            => _statefulRecovery is not null
+                ? _statefulRecovery.ExecuteAsync(action, state, token)
+                : ExecuteWithClosure(_recoveryStrategy, action, state, token);
+
+        // A separate method so the closure's display class is allocated only on this path, not on entry to the caller.
+        private static Task<TResult> ExecuteWithClosure<TState, TResult>(IRecoveryStrategy strategy, Func<TState, Task<TResult>> action, TState state, CancellationToken token)
+            => strategy.ExecuteAsync(() => action(state), token);
+
         private Task<SettlementResult> TryAckWithRecoveryAsync(MessageBrokerContext messageContext, TransactionContext transactionContext, CancellationToken receiverTokenSource)
             => TrySettleWithRecoveryAsync(
-                () => _infrastructureReceiver.AckMessageAsync(messageContext, transactionContext, receiverTokenSource),
+                static s => s.self._infrastructureReceiver.AckMessageAsync(s.messageContext, s.transactionContext, s.receiverTokenSource),
+                (self: this, messageContext, transactionContext, receiverTokenSource),
                 "Unable to send acknowledgment",
                 receiverTokenSource);
 
         private Task<SettlementResult> TryNackWithRecoveryAsync(MessageBrokerContext messageContext, TransactionContext transactionContext, CancellationToken receiverTokenSource)
             => TrySettleWithRecoveryAsync(
-                () => _infrastructureReceiver.NackMessageAsync(messageContext, transactionContext, receiverTokenSource),
+                static s => s.self._infrastructureReceiver.NackMessageAsync(s.messageContext, s.transactionContext, s.receiverTokenSource),
+                (self: this, messageContext, transactionContext, receiverTokenSource),
                 "Unable to send negative acknowledgment",
                 receiverTokenSource);
 
         private Task<SettlementResult> TryDeadletterWithRecoveryAsync(MessageBrokerContext messageContext, TransactionContext transactionContext, Exception e, CancellationToken receiverTokenSource)
             => TrySettleWithRecoveryAsync(
-                () => _infrastructureReceiver.DeadletterMessageAsync(messageContext, transactionContext, "Poisoned message received", e.ToString(), receiverTokenSource),
+                static s => s.self._infrastructureReceiver.DeadletterMessageAsync(s.messageContext, s.transactionContext, "Poisoned message received", s.e.ToString(), s.receiverTokenSource),
+                (self: this, messageContext, transactionContext, e, receiverTokenSource),
                 "Unable to deadletter message",
                 receiverTokenSource);
 
@@ -1200,6 +1217,7 @@ namespace Chatter.MessageBrokers.Receiving
             FailureContext failureContext = null;
 
             return TrySettleWithRecoveryAsync(
+                static settle => settle(),
                 async () =>
                 {
                     failureContext ??= new FailureContext(messageContext.BrokeredMessage, this.ErrorQueueName, failureDescription, exception, deliveryCount, transactionContext);
