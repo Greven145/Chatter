@@ -37,10 +37,10 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            _logger.LogInformation($"BrokeredMessageOutboxProcessor is starting.");
+            _logger.OutboxProcessorStarting();
 
             stoppingToken.Register(() =>
-                _logger.LogDebug($" BrokeredMessageOutboxProcessor background task is stopping."));
+                _logger.OutboxProcessorStopRequested());
 
             // INVARIANT: the poller must suspend before its first poll. Every await below can complete
             // synchronously - the in-memory Pollable Outbox Store answers from a dictionary - and the drain loop
@@ -51,14 +51,14 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
 
             while (!stoppingToken.IsCancellationRequested)
             {
-                _logger.LogTrace($"BrokeredMessageOutboxProcessor is now processing messages...");
+                _logger.OutboxProcessorProcessing();
 
                 await DrainOutboxAsync(stoppingToken);
 
                 await Task.Delay(_reliabilityOptions.OutboxProcessingIntervalInMilliseconds, stoppingToken);
             }
 
-            _logger.LogInformation($"BrokeredMessageOutboxProcessor background task is stopping.");
+            _logger.OutboxProcessorStopping();
         }
 
         /// <summary>
@@ -114,7 +114,7 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
 
                 if (storeAnsweredWithUnseenWork && !isWithinIdentityCeiling)
                 {
-                    _logger.LogInformation($"Outbox drain has run long enough at {seenIdentities.Count} messages and is ending; the rest is taken on the next poll.");
+                    _logger.OutboxDrainEnded(seenIdentities.Count);
                 }
 
                 hasMoreToDrain = storeAnsweredWithUnseenWork && isWithinIdentityCeiling;
@@ -160,11 +160,11 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
 
                 if (messages.Count == 0)
                 {
-                    _logger.LogTrace($"No messages available for processing in outbox.");
+                    _logger.OutboxEmpty();
                     return messages;
                 }
 
-                _logger.LogTrace($"{messages.Count} messages available for processing in outbox.");
+                _logger.OutboxMessagesAvailable(messages.Count);
 
                 foreach (var message in messages.OrderBy(m => m.SentToOutboxAtUtc))
                 {
@@ -175,7 +175,7 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error sending outbox messages");
+                _logger.OutboxSendFailed(e);
                 return Array.Empty<OutboxMessage>();
             }
         }

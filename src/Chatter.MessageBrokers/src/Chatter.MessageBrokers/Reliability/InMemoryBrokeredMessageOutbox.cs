@@ -96,16 +96,16 @@ namespace Chatter.MessageBrokers.Reliability
                 BatchId = transactionId
             };
 
-            _logger.LogTrace($"Outbox message created for message with id: '{outboxMessage.MessageId}'");
+            _logger.OutboxMessageCreated(outboxMessage.MessageId ?? string.Empty);
 
             if (!_outbox.TryAdd(outboxMessage.MessageId, outboxMessage))
             {
                 var error = $"Unable to add brokered message with id: '{outboxMessage.MessageId}' to the in memory outbox.";
-                _logger.LogError(error);
+                _logger.OutboxMessageAddFailed(outboxMessage.MessageId);
                 throw new InvalidOperationException(error);
             }
 
-            _logger.LogTrace($"Outbox message with id: '{outboxMessage.MessageId}' added to the in memory outbox.");
+            _logger.OutboxMessageAdded(outboxMessage.MessageId);
 
             return Task.CompletedTask;
         }

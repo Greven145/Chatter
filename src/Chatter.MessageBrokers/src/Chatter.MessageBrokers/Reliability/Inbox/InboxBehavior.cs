@@ -21,7 +21,7 @@ namespace Chatter.MessageBrokers.Reliability.Inbox
 
         public Task Handle(TMessage message, IMessageHandlerContext messageHandlerContext, CommandHandlerDelegate next)
         {
-            _logger.LogDebug($"Entering {nameof(InboxBehavior<TMessage>)}");
+            _logger.InboxBehaviorEntering();
 
             // INVARIANT: only the Delivery Entry - the message the current receive attempt admitted first - is received
             // via the inbox; every other command dispatched on the same broker context in that attempt (nested

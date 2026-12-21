@@ -92,7 +92,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
 
             if (enteredHalfOpen)
             {
-                _logger.LogInformation("Circuit Breaker is now in the HALF-OPEN state.");
+                _logger.CircuitHalfOpened();
             }
 
             return Task.FromResult(admission);
@@ -142,15 +142,15 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
 
             if (discarded)
             {
-                _logger.LogTrace("Success discarded: the half-open episode it was admitted to has ended");
+                _logger.StaleSuccessDiscarded();
             }
             else if (closed)
             {
-                _logger.LogInformation("Circuit Breaker is now in the CLOSED state.");
+                _logger.CircuitClosed();
             }
             else
             {
-                _logger.LogTrace("Incrementing success counter");
+                _logger.SuccessCounterIncrementing();
             }
 
             return Task.FromResult(closed);
@@ -196,15 +196,15 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
 
             if (discarded)
             {
-                _logger.LogTrace("Failure discarded: the episode it was admitted to has ended");
+                _logger.StaleFailureDiscarded();
             }
             else if (opened)
             {
-                _logger.LogInformation("Circuit Breaker is now in the OPEN state.");
+                _logger.CircuitOpened();
             }
             else
             {
-                _logger.LogTrace("Incrementing failure counter");
+                _logger.FailureCounterIncrementing();
             }
 
             return Task.FromResult(opened);

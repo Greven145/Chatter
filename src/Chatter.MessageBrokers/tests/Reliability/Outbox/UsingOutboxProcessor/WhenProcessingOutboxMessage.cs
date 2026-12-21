@@ -31,6 +31,7 @@ namespace Chatter.MessageBrokers.Tests.Reliability.Outbox.UsingOutboxProcessor
             _bodyConverter.SetupGet(c => c.ContentType).Returns(ContentType);
             _bodyConverter.Setup(c => c.GetBytes(It.IsAny<string>())).Returns(new byte[] { 1, 2, 3 });
             _bodyConverterFactory.Setup(f => f.CreateBodyConverter(It.IsAny<string>())).Returns(_bodyConverter.Object);
+            _logger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
 
             // INVARIANT: OutboxProcessor.Process casts the outbox to IUnitOfWork and IPollableOutboxStore
             // at the consumption site; the mock must implement both via .As<T>() so the casts succeed and

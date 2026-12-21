@@ -69,7 +69,7 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
                     // read reddens both and nothing else - measured across this suite on both target frameworks.
                     messageContext.TryGetValue(MessageContext.ContentType, out var persistedContentType);
                     contentType = persistedContentType as string;
-                    _logger.LogTrace($"Outbox message did not contain content type. Retrieved from message context.");
+                    _logger.OutboxContentTypeFromContext();
                 }
 
                 // INVARIANT: a persisted infrastructure type that is present but not a string is read as ABSENT, so
@@ -83,21 +83,21 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
                 var infrastructureType = infra as string;
                 if (infra != null && infrastructureType == null)
                 {
-                    _logger.LogWarning($"Outbox message '{message.MessageId}' carries a '{MessageContext.InfrastructureType}' that is not a string. Dispatching it via the default messaging infrastructure.");
+                    _logger.OutboxInfrastructureTypeUnreadable(message.MessageId ?? string.Empty, MessageContext.InfrastructureType);
                 }
 
                 var dispatcherInfrastructure = _infrastructureProvider.GetDispatcher(infrastructureType);
 
                 if (string.IsNullOrWhiteSpace(contentType))
                 {
-                    _logger.LogTrace($"No content type set in outbox message or message context. Unable to dispatch message.");
+                    _logger.OutboxContentTypeMissing();
                     throw new ArgumentNullException(nameof(contentType), "A content type is required to serialize and send brokered message.");
                 }
 
                 var converter = _bodyConverterFactory.CreateBodyConverter(contentType);
 
                 var outbound = new OutboundBrokeredMessage(message.MessageId, converter.GetBytes(message.MessageBody), messageContext, message.Destination, converter);
-                _logger.LogTrace($"Processing message '{message.MessageId}' from outbox.");
+                _logger.OutboxMessageProcessing(message.MessageId ?? string.Empty);
 
                 var pollable = (IPollableOutboxStore)_brokeredMessageOutbox;
 
@@ -203,7 +203,7 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
                     // MustClaimAMessageWhoseAttemptStateWasWrittenOutsideTheChangeTracker.
                     published = true;
 
-                    _logger.LogTrace($"Message '{message.MessageId}' dispatched to messaging infrastructure from outbox.");
+                    _logger.OutboxMessageDispatched(message.MessageId ?? string.Empty);
 
                     // INVARIANT: the row is recorded processed ONLY after the publish returns, on BOTH diagnostics
                     // branches above. A publish that throws leaves the row unprocessed so the next poll retries it;
@@ -234,11 +234,11 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
                 // instant long past on this exit reddens NOTHING in either suite on either target framework
                 // (measured, against a control mutation that reddens each of the four test binaries), because no
                 // fact drives a drain's OWN token to cancellation against a store that keeps a row at all.
-                _logger.LogTrace($"Processing of outbox message with id '{message.Id}' was cancelled.");
+                _logger.OutboxMessageProcessingCancelled(message.Id);
             }
             catch (Exception e)
             {
-                _logger.LogError(e, $"Unable to process outbox message with id '{message.Id}'");
+                _logger.OutboxMessageProcessingFailed(e, message.Id);
 
                 if (published && await TryReClaimPublishedMessage(message, cancellationToken).ConfigureAwait(false))
                 {
@@ -296,7 +296,7 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
             }
             catch (Exception e)
             {
-                _logger.LogError(e, $"Unable to record outbox message with id '{message.Id}' processed after it was dispatched");
+                _logger.OutboxMessageProcessedRecordFailed(e, message.Id);
                 return false;
             }
         }
@@ -350,7 +350,7 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
             }
             catch (Exception e)
             {
-                _logger.LogError(e, $"Unable to record a failed dispatch attempt for outbox message with id '{message.Id}'");
+                _logger.OutboxDispatchFailureRecordFailed(e, message.Id);
             }
         }
 
@@ -418,7 +418,7 @@ namespace Chatter.MessageBrokers.Reliability.Outbox
         {
             var pollable = (IPollableOutboxStore)_brokeredMessageOutbox;
             var messages = await pollable.GetUnprocessedBatch(batchId, cancellationToken).ConfigureAwait(false);
-            _logger.LogTrace($"Processing '{messages.Count()}' messages for batch '{batchId}'.");
+            _logger.OutboxBatchProcessing(messages.Count(), batchId);
 
             foreach (var message in messages)
             {
