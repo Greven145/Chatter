@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Moq;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -22,11 +23,12 @@ namespace Chatter.MessageBrokers.Tests.Reliability.Outbox.UsingBrokeredMessageOu
         // recording logger captures levels without a dynamic proxy.
         private sealed class RecordingLogger : ILogger<BrokeredMessageOutboxProcessor>
         {
-            public List<LogLevel> Levels { get; } = new List<LogLevel>();
+            // Concurrent because StopAsync logs on the test thread while the poller logs on its own.
+            public ConcurrentQueue<LogLevel> Levels { get; } = new ConcurrentQueue<LogLevel>();
             public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
             public bool IsEnabled(LogLevel logLevel) => true;
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
-                => Levels.Add(logLevel);
+                => Levels.Enqueue(logLevel);
 
             private sealed class NullScope : IDisposable
             {
