@@ -28,8 +28,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- See Chatter.Samples.RabbitMq.Aot.csproj. -->
-    <Analyzer Include="..\..\src\Chatter.SourceGenerators\src\Chatter.SourceGenerators\bin\$(Configuration)\netstandard2.0\Chatter.SourceGenerators.dll" />
+    <!--
+      See Chatter.Samples.RabbitMq.Aot.csproj. The path is pinned to Release, not $(Configuration): EF Core's
+      optimize step loads this project without passing the configuration, so it evaluates as Debug and would miss a
+      Release-only analyzer build. CI and samples/run.sh build the generator in Release.
+    -->
+    <Analyzer Include="..\..\src\Chatter.SourceGenerators\src\Chatter.SourceGenerators\bin\Release\netstandard2.0\Chatter.SourceGenerators.dll" />
   </ItemGroup>
 
 </Project>
