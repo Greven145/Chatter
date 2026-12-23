@@ -821,7 +821,14 @@ namespace Chatter.MessageBrokers.Receiving
             // worker could hit a disposed source during shutdown. This keeps the worker's cancellation-swallow filters
             // valid through teardown.
             var workerToken = _messageReceiverLoopTokenSource.Token;
-            var worker = Task.Run(() => RunProcessingWorkerAsync(messageContext, transactionContext, workerToken));
+            // Task.Run's exact shape (DenyChildAttach, default scheduler, unwrapped), but with a cached static delegate:
+            // only the boxed state is allocated, not a closure AND a delegate per delivery.
+            var worker = Task.Factory.StartNew(
+                static state => ((WorkerStart)state).Run(),
+                new WorkerStart(this, messageContext, transactionContext, workerToken),
+                CancellationToken.None,
+                TaskCreationOptions.DenyChildAttach,
+                TaskScheduler.Default).Unwrap();
 
             lock (_inFlightTasksLock)
             {
@@ -845,6 +852,11 @@ namespace Chatter.MessageBrokers.Receiving
                 CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);
+        }
+
+        private sealed class WorkerStart(BrokeredMessageReceiver<TMessage> receiver, MessageBrokerContext messageContext, TransactionContext transactionContext, CancellationToken workerToken)
+        {
+            public Task Run() => receiver.RunProcessingWorkerAsync(messageContext, transactionContext, workerToken);
         }
 
         async Task ProcessReceivedMessageWorkerAsync(MessageBrokerContext messageContext, TransactionContext transactionContext, CancellationToken workerToken)
@@ -909,7 +921,10 @@ namespace Chatter.MessageBrokers.Receiving
                 // and would be handled by its own catch above), so circuit-breaker/critical-stop semantics are unchanged.
                 try
                 {
-                    var deliveryCount = await _recoveryStrategy.ExecuteAsync(() => _infrastructureReceiver.MessageDeliveryCountAsync(messageContext, workerToken), workerToken);
+                    var deliveryCount = await ExecuteWithRecoveryAsync(
+                        static s => s.self._infrastructureReceiver.MessageDeliveryCountAsync(s.messageContext, s.workerToken),
+                        (self: this, messageContext, workerToken),
+                        workerToken);
                     if (deliveryCount >= _options.MaxReceiveAttempts)
                     {
                         RecordReceiveSettlement(BrokerDiagnostics.Settlements.Deadletter);

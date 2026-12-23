@@ -119,6 +119,22 @@ namespace Chatter.CQRS.Tests.Pipeline.UsingCommandBehaviorPipeline
                 "an execution with no registered command behaviors must call the handler directly instead of materializing a delegate chain: " + measurement);
         }
 
+        [Fact]
+        public void MustNotAllocateADelegateForTheOutermostCommandBehavior()
+        {
+            var handler = new CountingMessageHandler();
+            var one = new CommandBehaviorPipeline<ICommand>(new ICommandBehavior<ICommand>[] { new PassThroughCommandBehavior() });
+            var two = new CommandBehaviorPipeline<ICommand>(new ICommandBehavior<ICommand>[] { new PassThroughCommandBehavior(), new PassThroughCommandBehavior() });
+
+            var withOne = GuardCostProbe.Measure<Task>(() => one.Execute(null, null, handler), 10_000, 5, 10_000);
+            var withTwo = GuardCostProbe.Measure<Task>(() => two.Execute(null, null, handler), 10_000, 5, 10_000);
+
+            var firstBehavior = withOne.MedianAllocatedBytesPerBatch;
+            var addedBehavior = withTwo.MedianAllocatedBytesPerBatch - withOne.MedianAllocatedBytesPerBatch;
+            firstBehavior.Should().Be(addedBehavior,
+                "the outermost behavior is called directly, so one behavior must cost only the handler's delegate, the same as each added behavior's: " + withOne + " / " + withTwo);
+        }
+
         public class TestLogger
         {
             public List<string> Log { get; } = new List<string>();
@@ -163,6 +179,11 @@ namespace Chatter.CQRS.Tests.Pipeline.UsingCommandBehaviorPipeline
                 _logger.Log.Add("behavior short circuit");
                 return Task.CompletedTask;
             }
+        }
+
+        public class PassThroughCommandBehavior : ICommandBehavior<ICommand>
+        {
+            public Task Handle(ICommand message, IMessageHandlerContext messageHandlerContext, CommandHandlerDelegate next) => next();
         }
 
         public class CountingMessageHandler : IMessageHandler<IMessage>
