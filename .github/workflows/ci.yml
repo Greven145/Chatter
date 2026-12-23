@@ -230,6 +230,7 @@ jobs:
       # Third-party packages (SqlClient, EF Core) report their own trim warnings; only Chatter's and the sample's fail the job.
       - name: Publish (Native AOT) and fail on Chatter or sample trim or AOT warnings
         run: |
+          set -o pipefail
           dotnet publish samples/${{ matrix.sample }} -c Release -r linux-x64 -f ${{ matrix.tfm }} -tl:false | tee publish.log
           ! grep -E 'warning IL[0-9]{4}' publish.log | grep -vE '/\.nuget/packages/|ILC : warning IL[0-9]{4}: Microsoft\.'
       # The other samples need a broker; samples/run.sh runs them locally.
