@@ -20,6 +20,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 - Log events use source-generated logging. The rendered message text is unchanged. Each event now carries an event id and an event name, and a log message that held values inline, such as a message id or a retry count, now gives those values as structured properties. A log message whose level is disabled no longer builds its text.
 - Each delivery allocates less. `TransactionContext` creates its `Container` when it is first read, and `InMemoryCircuitBreakerStateStore` reuses the completed admission task while the circuit's state is unchanged.
 - The default recovery strategy, retry with a circuit breaker, allocates no closures and no tasks of its own when each step completes synchronously. This cuts about 1 KB from each delivery. A custom `IRetryStrategy` or `ICircuitBreaker` is still called through its interface, as before.
+- Each delivery allocates about 100 bytes less. The receiver starts each worker without a closure and a delegate per delivery, and reads the delivery count through the recovery strategy without a closure. `InboxBehavior` hands the inbox the command pipeline's next step without wrapping it in a closure. Behavior is unchanged.
 - Under Native AOT, reading an enum from JSON is faster. Each enum type gets its own converter, which no longer inspects the enum type on every read. Read results and error messages are unchanged.
 
 ## [0.35.3] - 2026-09-25

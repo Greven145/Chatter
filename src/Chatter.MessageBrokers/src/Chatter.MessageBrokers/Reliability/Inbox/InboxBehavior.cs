@@ -50,7 +50,7 @@ namespace Chatter.MessageBrokers.Reliability.Inbox
             if (messageHandlerContext is IMessageBrokerContext messageBrokerContext
                 && messageBrokerContext.Container.GetOrNew<InboxDeliveryEntry>().Admits(message))
             {
-                return _brokeredMessageInbox.ReceiveViaInbox(message, messageBrokerContext, () => next());
+                return _brokeredMessageInbox.ReceiveViaInbox(message, messageBrokerContext, next.Invoke);
             }
 
             return next();
