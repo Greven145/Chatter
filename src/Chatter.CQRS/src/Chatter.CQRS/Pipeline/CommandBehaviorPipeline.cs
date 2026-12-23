@@ -25,13 +25,14 @@ namespace Chatter.CQRS.Pipeline
                 return messageHandler.Handle(message, messageHandlerContext);
             }
 
-            return ComposeBehaviorChain(behaviors, message, messageHandlerContext, messageHandler)();
+            return behaviors[0].Handle(message, messageHandlerContext, ComposeInnerChain(behaviors, message, messageHandlerContext, messageHandler));
         }
 
         // INVARIANT: the chain is composed here rather than inline in Execute so that Execute captures nothing.
         // A lambda anywhere in Execute would make the compiler allocate its closure on entry, before the
         // no-behavior fast path can return.
-        private static CommandHandlerDelegate ComposeBehaviorChain(
+        // The outermost behavior is called directly by Execute, so it costs no delegate of its own.
+        private static CommandHandlerDelegate ComposeInnerChain(
             ICommandBehavior<TMessage>[] behaviors,
             TMessage message,
             IMessageHandlerContext messageHandlerContext,
@@ -41,7 +42,7 @@ namespace Chatter.CQRS.Pipeline
 
             // INVARIANT: composing from the last behavior to the first makes the FIRST-registered behavior the
             // outermost one. Modules outside Chatter.CQRS depend on that ordering.
-            for (var index = behaviors.Length - 1; index >= 0; index--)
+            for (var index = behaviors.Length - 1; index > 0; index--)
             {
                 var behavior = behaviors[index];
                 var innerHandler = next;

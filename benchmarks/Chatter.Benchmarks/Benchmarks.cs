@@ -5,6 +5,7 @@ using Chatter.CQRS.Commands;
 using Chatter.CQRS.Context;
 using Chatter.CQRS.DependencyInjection;
 using Chatter.CQRS.Events;
+using Chatter.CQRS.Pipeline;
 using Chatter.CQRS.Queries;
 using Chatter.MessageBrokers;
 using Chatter.MessageBrokers.AzureServiceBus.Extensions;
@@ -33,6 +34,8 @@ public class DispatchBenchmarks
         services.AddLogging();
         services.AddChatterCqrsWithExplicitHandlers(new ConfigurationBuilder().Build());
         services.AddCommandHandler<Ping, PingHandler>();
+        services.AddCommandHandler<Guarded, GuardedHandler>();
+        services.AddCommandBehavior<Guarded, PassBehavior>();
         services.AddEventHandler<Pinged, PingedA>();
         services.AddEventHandler<Pinged, PingedB>();
         services.AddQueryHandler<GetCount, int, GetCountHandler>();
@@ -48,6 +51,7 @@ public class DispatchBenchmarks
     static MessageBrokerContext Context(byte[] body) => new("id", body, new Dictionary<string, object>(), "q", CancellationToken.None, Converter);
 
     [Benchmark] public Task DirectCommand() => _dispatcher.Dispatch(new Ping());
+    [Benchmark] public Task DirectCommandWithBehavior() => _dispatcher.Dispatch(new Guarded());
     [Benchmark] public Task DirectEventTwoHandlers() => _dispatcher.Dispatch(new Pinged());
     [Benchmark] public Task<int> DirectQuery() => _queries.Query(new GetCount());
     [Benchmark] public Task ScopedCommand() => _scoped.DispatchAsync(new Ping(), Context(_commandBody), CancellationToken.None);
@@ -77,6 +81,9 @@ public class EnumDto { public E1 P1 { get; set; } public E2 P2 { get; set; } pub
 public class Ping : ICommand { public int Id { get; set; } }
 public class Pinged : IEvent { }
 public class GetCount : IQuery<int> { }
+public class Guarded : ICommand { }
+public class GuardedHandler : IMessageHandler<Guarded> { public Task Handle(Guarded m, IMessageHandlerContext c) => Task.CompletedTask; }
+public class PassBehavior : ICommandBehavior<Guarded> { public Task Handle(Guarded m, IMessageHandlerContext c, CommandHandlerDelegate next) => next(); }
 public class PingHandler : IMessageHandler<Ping> { public Task Handle(Ping m, IMessageHandlerContext c) => Task.CompletedTask; }
 public class PingedA : IMessageHandler<Pinged> { public Task Handle(Pinged m, IMessageHandlerContext c) => Task.CompletedTask; }
 public class PingedB : IMessageHandler<Pinged> { public Task Handle(Pinged m, IMessageHandlerContext c) => Task.CompletedTask; }
