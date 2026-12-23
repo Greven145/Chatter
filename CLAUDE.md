@@ -10,13 +10,13 @@ Hivemind's Validation Procedure runs the command in this block.
 dotnet test
 ```
 
-Solution is `Chatter.sln`; tests live under `src/<Module>/tests/*.Tests.csproj` plus shared `tests/Chatter.Testing.Core.csproj`; library modules, the shared test core and the test projects all target `net10.0`.
+Solution is `Chatter.sln`; tests live under `src/<Module>/tests/*.Tests.csproj` plus shared `tests/Chatter.Testing.Core.csproj`; library modules, the shared test core and the test projects all target `net10.0` and `net11.0` (`ChatterTargetFrameworks` in `Directory.Build.props`), so building needs the .NET 11 SDK. `Chatter.SourceGenerators` targets `netstandard2.0`; the benchmarks and `Chatter.Samples.RabbitMq` stay on `net10.0`.
 
 ## Project Layout
 
 - `src/` — 9 independently-versioned NuGet package modules, each with its own `src/` and `tests/` subtree.
 - `tests/` — shared test core (`Chatter.Testing.Core.csproj`) referenced by all module test projects.
-- `Chatter.Aot.Smoke.Tests/` — net10.0-only Native AOT smoke-test project for the AOT/trim compatibility initiative (tracking issue [#275](https://github.com/brenpike/Chatter/issues/275)); validated by publishing (`dotnet publish -r linux-x64`) and executing the resulting native binary directly, not `dotnet test`, so it is not in `Chatter.sln`. Deliberately does not reference `Chatter.Testing.Core` (Moq/Castle DynamicProxy is AOT-incompatible) — hand-rolled fakes live under its own `Fakes/`. Lives at top level, not under `tests/`, because `Chatter.Testing.Core.csproj`'s default glob include would otherwise sweep up its generated `obj/` output.
+- `Chatter.Aot.Smoke.Tests/` — Native AOT smoke-test project for `net10.0` and `net11.0` for the AOT/trim compatibility initiative (tracking issue [#275](https://github.com/brenpike/Chatter/issues/275)); validated by publishing per framework (`dotnet publish -r linux-x64 -f <tfm>`) and executing the resulting native binary directly, not `dotnet test`, so it is not in `Chatter.sln`. Deliberately does not reference `Chatter.Testing.Core` (Moq/Castle DynamicProxy is AOT-incompatible) — hand-rolled fakes live under its own `Fakes/`. Lives at top level, not under `tests/`, because `Chatter.Testing.Core.csproj`'s default glob include would otherwise sweep up its generated `obj/` output.
 - `benchmarks/Chatter.Benchmarks/` — BenchmarkDotNet project (in `Chatter.sln`, not packable). Run with `dotnet run -c Release --project benchmarks/Chatter.Benchmarks -- --filter '*'`; `.github/workflows/benchmarks.yml` runs it against a PR's base and head and fails when bytes/op grow.
 - `.github/workflows/` — GitHub Actions CI/CD: one `<module>-cicd.yml` per module plus shared/reusable workflows (version checks, tagging, CodeQL, top-level CI, scheduled integration runs).
 - `CONTEXT-MAP.md` — entry point to bounded-context docs; lists all 9 contexts, their paths, and relationships.

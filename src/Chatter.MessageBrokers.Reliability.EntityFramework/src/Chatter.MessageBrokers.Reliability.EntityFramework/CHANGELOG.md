@@ -8,6 +8,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 
 ### Added
 
+- The package targets `net11.0` as well as `net10.0`. The `net11.0` build is compiled with runtime async.
 - This is a preview release of Native AOT support (#275).
 - The Inbox, the Outbox and the retention purge run in a Native AOT app. When dynamic code is not supported, they run their queries as SQL that the package builds from your model's table, schema and column names, through your `DbContext` and its current transaction. Rows are limited with `TOP` on SQL Server and `LIMIT` on other relational providers. A provider that supports neither, such as Oracle, and a non-relational provider, such as EF Core InMemory, do not work under Native AOT (#572).
 - Set the `Chatter.MessageBrokers.Reliability.EntityFramework.UseRawSql` `AppContext` switch to `true` to run that SQL path in an app that supports dynamic code, for example to test it before you publish with Native AOT.

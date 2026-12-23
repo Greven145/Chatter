@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>$(ChatterTargetFrameworks)</TargetFrameworks>
     <AssemblyName>Chatter.SqlChangeFeed.Tests</AssemblyName>
     <RootNamespace>Chatter.SqlChangeFeed.Tests</RootNamespace>
     <Include>[Chatter.SqlChangeFeed]*</Include>

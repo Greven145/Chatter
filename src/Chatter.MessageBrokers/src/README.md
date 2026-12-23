@@ -2,7 +2,7 @@
 
 [![NuGet](https://img.shields.io/nuget/v/Chatter.MessageBrokers.svg)](https://www.nuget.org/packages/Chatter.MessageBrokers)
 [![Downloads](https://img.shields.io/nuget/dt/Chatter.MessageBrokers.svg)](https://www.nuget.org/packages/Chatter.MessageBrokers)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 10 and 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet)
 [![CI](https://github.com/brenpike/Chatter/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/brenpike/Chatter/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/brenpike/Chatter/blob/master/LICENSE)
 
@@ -46,7 +46,7 @@ This package receives messages from a message broker and dispatches them to your
 dotnet add package Chatter.MessageBrokers
 ```
 
-Targets .NET 10 (`net10.0`).
+Targets .NET 10 (`net10.0`) and .NET 11 (`net11.0`).
 
 Dependencies: Chatter.CQRS, Microsoft.Extensions.Configuration.Abstractions 10.0.0, Microsoft.Extensions.Hosting 10.0.0.
 

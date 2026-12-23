@@ -8,6 +8,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 
 ### Added
 
+- The package targets `net11.0` as well as `net10.0`. The `net11.0` build is compiled with runtime async.
 - This is a preview release of Native AOT support (#275).
 - `AddQueueReceiver`, `AddTopicSubscription`, `AddSessionQueueReceiver` and `AddSessionTopicSubscription` work in a trimmed or Native AOT app, and so does binding the Azure Service Bus options from configuration.
 

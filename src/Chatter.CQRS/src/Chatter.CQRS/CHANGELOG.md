@@ -8,6 +8,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 
 ### Added
 
+- The package targets `net11.0` as well as `net10.0`. The `net11.0` build is compiled with runtime async.
 - This is a preview release of Native AOT support (#275).
 - `AddChatterCqrsWithExplicitHandlers` registers the dispatchers and the Command Pipeline without scanning assemblies. Register handlers and behaviors with `AddCommandHandler<TCommand, THandler>`, `AddEventHandler<TEvent, THandler>`, `AddQueryHandler<TQuery, TResult, THandler>`, `AddCommandBehavior<TCommand, TCommandBehavior>` and `AddOpenGenericCommandBehavior(Type)`.
 - The package includes a source generator. It emits `Chatter.CQRS.SourceGenerated.GeneratedHandlerRegistration.RegisterAll(IServiceCollection)`, which registers every non-generic handler in your project, and `Chatter.MessageBrokers.SourceGenerated.GeneratedReceiverRegistration.RegisterAll(IServiceCollection)` for projects that reference `Chatter.MessageBrokers`.

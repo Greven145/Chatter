@@ -37,6 +37,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/packages.lock.json
@@ -95,7 +96,7 @@ jobs:
       - name: Generate aggregate coverage
         run: |
           reportgenerator \
-            -reports:'artifacts/coverage/*.cobertura.xml' \
+            -reports:'artifacts/coverage/*.cobertura.*.xml' \
             -targetdir:'artifacts/coverage/report' \
             -reporttypes:'Cobertura;TextSummary;MarkdownSummaryGithub'
           cat artifacts/coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
@@ -106,13 +107,13 @@ jobs:
           name: coverage-report
           path: |
             artifacts/coverage/report/**
-            artifacts/coverage/*.cobertura.xml
+            artifacts/coverage/*.cobertura.*.xml
 
   integration:
     name: integration (docker)
     runs-on: ubuntu-latest
     # Consolidated lane runs ASB emulator + MSSQL sidecar, SQL Server, and RabbitMQ container
-    # stacks across net10.0 plus solution restore/build; budgeted above the old per-adapter
+    # stacks across net10.0 and net11.0 plus solution restore/build; budgeted above the old per-adapter
     # 30-min nightly jobs to absorb cold image pulls without timeout-only PR failures.
     timeout-minutes: 60
     steps:
@@ -122,6 +123,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/packages.lock.json
@@ -139,14 +141,20 @@ jobs:
         run: dotnet test src/Chatter.MessageBrokers.Reliability.EntityFramework/tests/Chatter.MessageBrokers.Reliability.EntityFramework.Tests.csproj -c Release --no-restore -p:ChatterEfRawSql=true
 
   aot-smoke:
-    name: aot smoke (native AOT, net10.0)
+    name: aot smoke (native AOT, ${{ matrix.tfm }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tfm: [net10.0, net11.0]
     steps:
       - uses: actions/checkout@v5
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             Chatter.Aot.Smoke.Tests/packages.lock.json
@@ -165,9 +173,9 @@ jobs:
       - name: Restore
         run: dotnet restore Chatter.Aot.Smoke.Tests/Chatter.Aot.Smoke.Tests.csproj --locked-mode
       - name: Publish (Native AOT)
-        run: dotnet publish Chatter.Aot.Smoke.Tests/Chatter.Aot.Smoke.Tests.csproj -c Release -r linux-x64 --no-restore
+        run: dotnet publish Chatter.Aot.Smoke.Tests/Chatter.Aot.Smoke.Tests.csproj -c Release -r linux-x64 -f ${{ matrix.tfm }} --no-restore
       - name: Run AOT smoke tests
-        run: Chatter.Aot.Smoke.Tests/bin/Release/net10.0/linux-x64/publish/Chatter.Aot.Smoke.Tests -noColor
+        run: Chatter.Aot.Smoke.Tests/bin/Release/${{ matrix.tfm }}/linux-x64/publish/Chatter.Aot.Smoke.Tests -noColor
 
   aot-trim-warnings:
     name: aot trim-warning check
@@ -178,7 +186,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - name: Fail on trim or AOT analyzer warnings
         run: |
           for p in src/*/src/*/*.csproj; do
@@ -187,12 +197,13 @@ jobs:
           ! grep -E 'warning IL[0-9]{4}' build.log
 
   aot-samples:
-    name: aot sample (${{ matrix.sample }})
+    name: aot sample (${{ matrix.sample }}, ${{ matrix.tfm }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        tfm: [net10.0, net11.0]
         sample:
           - Chatter.Samples.Cqrs
           - Chatter.Samples.RabbitMq.Aot
@@ -204,7 +215,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - name: Install Native AOT prerequisites
         run: |
           sudo apt-get update
@@ -217,12 +230,12 @@ jobs:
       # Third-party packages (SqlClient, EF Core) report their own trim warnings; only Chatter's and the sample's fail the job.
       - name: Publish (Native AOT) and fail on Chatter or sample trim or AOT warnings
         run: |
-          dotnet publish samples/${{ matrix.sample }} -c Release -r linux-x64 -tl:false | tee publish.log
+          dotnet publish samples/${{ matrix.sample }} -c Release -r linux-x64 -f ${{ matrix.tfm }} -tl:false | tee publish.log
           ! grep -E 'warning IL[0-9]{4}' publish.log | grep -vE '/\.nuget/packages/|ILC : warning IL[0-9]{4}: Microsoft\.'
       # The other samples need a broker; samples/run.sh runs them locally.
       - name: Run
         if: matrix.sample == 'Chatter.Samples.Cqrs'
-        run: samples/${{ matrix.sample }}/bin/Release/net10.0/linux-x64/publish/${{ matrix.sample }}
+        run: samples/${{ matrix.sample }}/bin/Release/${{ matrix.tfm }}/linux-x64/publish/${{ matrix.sample }}
 
   real-namespace-integration:
     name: integration (azureservicebus real namespace)
@@ -248,6 +261,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/packages.lock.json

@@ -2,7 +2,7 @@
 
 [![NuGet](https://img.shields.io/nuget/v/Chatter.CQRS.svg)](https://www.nuget.org/packages/Chatter.CQRS)
 [![Downloads](https://img.shields.io/nuget/dt/Chatter.CQRS.svg)](https://www.nuget.org/packages/Chatter.CQRS)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 10 and 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet)
 [![CI](https://github.com/brenpike/Chatter/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/brenpike/Chatter/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/brenpike/Chatter/blob/master/LICENSE)
 
@@ -44,7 +44,7 @@ Your application dispatches a message, and Chatter.CQRS routes it to the handler
 dotnet add package Chatter.CQRS
 ```
 
-Targets .NET 10 (`net10.0`).
+Targets .NET 10 (`net10.0`) and .NET 11 (`net11.0`).
 
 Dependencies: Microsoft.Extensions.Configuration.Abstractions 10.0.0, Microsoft.Extensions.Logging.Abstractions 10.0.0, Microsoft.Extensions.Hosting 10.0.0, Scrutor 7.0.0.
 

@@ -32,7 +32,7 @@ wait_healthy() {
 # Publishes a sample as Native AOT and runs the binary.
 aot() {
   dotnet build "$ROOT/src/Chatter.SourceGenerators/src/Chatter.SourceGenerators" -c Release
-  dotnet publish "$ROOT/samples/$1" -c Release -r linux-x64
+  dotnet publish "$ROOT/samples/$1" -c Release -r linux-x64 -f net10.0
   "$ROOT/samples/$1/bin/Release/net10.0/linux-x64/publish/$1"
 }
 
