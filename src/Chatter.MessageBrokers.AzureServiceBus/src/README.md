@@ -2,7 +2,7 @@
 
 [![NuGet](https://img.shields.io/nuget/v/Chatter.MessageBrokers.AzureServiceBus.svg)](https://www.nuget.org/packages/Chatter.MessageBrokers.AzureServiceBus)
 [![Downloads](https://img.shields.io/nuget/dt/Chatter.MessageBrokers.AzureServiceBus.svg)](https://www.nuget.org/packages/Chatter.MessageBrokers.AzureServiceBus)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 10 and 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet)
 [![CI](https://github.com/brenpike/Chatter/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/brenpike/Chatter/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/brenpike/Chatter/blob/master/LICENSE)
 
@@ -45,7 +45,7 @@ This package connects the Chatter.MessageBrokers abstractions to Azure Service B
 dotnet add package Chatter.MessageBrokers.AzureServiceBus
 ```
 
-Targets .NET 10 (`net10.0`).
+Targets .NET 10 (`net10.0`) and .NET 11 (`net11.0`).
 
 Dependencies: `Chatter.MessageBrokers`, `Azure.Messaging.ServiceBus` 7.20.2.
 

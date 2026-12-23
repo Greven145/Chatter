@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/brenpike/Chatter/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/brenpike/Chatter/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/brenpike/Chatter/actions/workflows/codeql-analysis.yml/badge.svg?branch=master)](https://github.com/brenpike/Chatter/actions/workflows/codeql-analysis.yml)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 10 and 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Site](https://img.shields.io/badge/site-brenpike.github.io%2FChatter-512BD4.svg)](https://brenpike.github.io/Chatter/)
 
@@ -52,7 +52,7 @@ Chatter lets the same Command and Event handlers serve both in-process dispatch 
 | [Chatter.MessageBrokers.Reliability.Cosmos](src/Chatter.MessageBrokers.Reliability.Cosmos/src/README.md) | [![NuGet](https://img.shields.io/nuget/v/Chatter.MessageBrokers.Reliability.Cosmos.svg)](https://www.nuget.org/packages/Chatter.MessageBrokers.Reliability.Cosmos) | Azure Cosmos DB reliability for Chatter.MessageBrokers: the Document Tier, a Standalone Inbox Gate and a change-feed Outbox Relay. |
 | [Chatter.SqlChangeFeed](src/Chatter.SqlChangeFeed/src/README.md) | [![NuGet](https://img.shields.io/nuget/v/Chatter.SqlChangeFeed.svg)](https://www.nuget.org/packages/Chatter.SqlChangeFeed) | Strongly typed insert, update and delete notifications from a watched SQL Server table, delivered over SQL Server Service Broker. |
 
-All packages target net10.0, are versioned independently, and keep a CHANGELOG.md next to their project file.
+All packages target net10.0 and net11.0, are versioned independently, and keep a CHANGELOG.md next to their project file.
 
 ## Architecture
 
@@ -311,7 +311,7 @@ Chatter's ubiquitous language is documented per bounded context. Start at [CONTE
 
 ## Building and testing
 
-Prerequisites: the .NET 10 SDK. Docker is optional; the integration tests use Testcontainers to start the Azure Service Bus emulator, RabbitMQ, the Azure Cosmos DB emulator and SQL Server.
+Prerequisites: the .NET 11 SDK, which builds both `net10.0` and `net11.0`, and the .NET 10 runtime to run the `net10.0` tests. Docker is optional; the integration tests use Testcontainers to start the Azure Service Bus emulator, RabbitMQ, the Azure Cosmos DB emulator and SQL Server.
 
 ```shell
 dotnet build Chatter.sln

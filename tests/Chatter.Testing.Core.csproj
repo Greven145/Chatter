@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>$(ChatterTargetFrameworks)</TargetFrameworks>
     <!-- Shared test-support library: provides xunit's FactAttribute base type to consuming test projects.
          It contains no tests of its own, so referencing xunit must NOT flip the SDK's IsTestProject flag
          (which would make `dotnet test` launch a runnerless testhost against it and abort the run). -->

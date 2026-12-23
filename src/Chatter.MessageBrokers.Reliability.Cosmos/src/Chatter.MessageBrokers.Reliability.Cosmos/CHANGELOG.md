@@ -6,6 +6,10 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 
 ## [0.10.0-preview.1] - Unreleased
 
+### Added
+
+- The package targets `net11.0` as well as `net10.0`. The `net11.0` build is compiled with runtime async.
+
 ### Changed
 
 - This package does not run in a trimmed or Native AOT app, because the Azure Cosmos DB SDK fails at runtime when the app is trimmed (#576). `WithCosmosDocumentReliability`, `WithCosmosInbox` and `AddCosmosOutboxRelay` carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so a trimmed or Native AOT app that calls them gets IL2026 or IL3050 build warnings. An app that is not trimmed is unaffected.

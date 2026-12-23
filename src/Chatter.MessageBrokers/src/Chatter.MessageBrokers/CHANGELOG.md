@@ -8,6 +8,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 
 ### Added
 
+- The package targets `net11.0` as well as `net10.0`. The `net11.0` build is compiled with runtime async.
 - This is a preview release of Native AOT support (#275).
 - `AddMessageBrokersWithExplicitReceivers` registers the message brokers without scanning for `[BrokeredMessage]` types. `AddReceiver<TMessage>` registers one Receiver, on `IServiceCollection` or `MessageBrokerOptionsBuilder`, and an `AddReceiver<TMessage>(IServiceCollection, ReceiverOptions)` overload takes an options instance you built.
 - `WithAotJsonSerialization(JsonSerializerContext)` adds source-generated JSON metadata for your message types, ahead of the metadata Chatter carries for its own types.

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>$(ChatterTargetFrameworks)</TargetFrameworks>
     <Include>[Chatter.MessageBrokers.Reliability.Cosmos]*</Include>
     <!-- Microsoft.Azure.Cosmos v3 ships a build target that fails unless Newtonsoft.Json is referenced; Chatter
          deliberately carries no Newtonsoft dependency, so disable the check (the SDK bundles Newtonsoft internally

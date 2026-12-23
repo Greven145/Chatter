@@ -2,7 +2,7 @@
 
 [![NuGet](https://img.shields.io/nuget/v/Chatter.MessageBrokers.Reliability.EntityFramework.svg)](https://www.nuget.org/packages/Chatter.MessageBrokers.Reliability.EntityFramework)
 [![Downloads](https://img.shields.io/nuget/dt/Chatter.MessageBrokers.Reliability.EntityFramework.svg)](https://www.nuget.org/packages/Chatter.MessageBrokers.Reliability.EntityFramework)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 10 and 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet)
 [![CI](https://github.com/brenpike/Chatter/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/brenpike/Chatter/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/brenpike/Chatter/blob/master/LICENSE)
 
@@ -47,7 +47,7 @@ This package replaces the in-memory Inbox and Outbox of [Chatter.MessageBrokers]
 dotnet add package Chatter.MessageBrokers.Reliability.EntityFramework
 ```
 
-Targets .NET 10 (`net10.0`).
+Targets .NET 10 (`net10.0`) and .NET 11 (`net11.0`).
 
 Dependencies: Chatter.MessageBrokers, Microsoft.EntityFrameworkCore 10.0.0, Microsoft.EntityFrameworkCore.Relational 10.0.0.
 
