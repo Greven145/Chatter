@@ -18,6 +18,10 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 - The receiver and sender log through source-generated logging methods. Each log record now carries an event name, the name of its logging method (for example `SendFailure`), and a stable non-zero event id derived from that name. Messages that were built as plain text now carry their values as structured properties, such as `Destination` and `ConversationHandle`, and are not built when their level is disabled. The message text and log levels are unchanged. The discarded-message report keeps its previous form.
 - The sender sends each message in one database round trip. `BEGIN DIALOG`, `SEND` and, when `EndConversationAfterDispatch` is on, `END CONVERSATION` now run as one batch, not as two or three commands. If a statement fails, the statements after it do not run, and the caller gets the same SQL error number and message as before.
 
+### Fixed
+
+- Receiving a message no longer crashes a Native AOT app on .NET 11.
+
 ## [0.18.1] - 2026-10-17
 
 ### Security
