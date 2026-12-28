@@ -233,10 +233,18 @@ jobs:
           set -o pipefail
           dotnet publish samples/${{ matrix.sample }} -c Release -r linux-x64 -f ${{ matrix.tfm }} -tl:false | tee publish.log
           ! grep -E 'warning IL[0-9]{4}' publish.log | grep -vE '/\.nuget/packages/|ILC : warning IL[0-9]{4}: Microsoft\.'
-      # The other samples need a broker; samples/run.sh runs them locally.
+      - name: Start SQL Server
+        if: matrix.sample == 'Chatter.Samples.SqlServer.Aot' || matrix.sample == 'Chatter.Samples.EntityFramework.Aot'
+        working-directory: samples
+        env:
+          ACCEPT_EULA: Y
+        run: |
+          docker compose --profile sqlserver up -d --wait sqlserver
+          docker compose --profile sqlserver run --rm sqlserver-init
+      # The broker samples need RabbitMQ or Service Bus; samples/run.sh runs them locally.
       - name: Run
-        if: matrix.sample == 'Chatter.Samples.Cqrs'
-        run: samples/${{ matrix.sample }}/bin/Release/${{ matrix.tfm }}/linux-x64/publish/${{ matrix.sample }}
+        if: matrix.sample == 'Chatter.Samples.Cqrs' || matrix.sample == 'Chatter.Samples.SqlServer.Aot' || matrix.sample == 'Chatter.Samples.EntityFramework.Aot'
+        run: timeout 180 samples/${{ matrix.sample }}/bin/Release/${{ matrix.tfm }}/linux-x64/publish/${{ matrix.sample }}
 
   real-namespace-integration:
     name: integration (azureservicebus real namespace)
