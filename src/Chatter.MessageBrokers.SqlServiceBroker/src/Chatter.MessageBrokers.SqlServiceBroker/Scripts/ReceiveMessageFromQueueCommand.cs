@@ -50,7 +50,8 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Scripts
                 await reader.IsDBNullAsync(6, cancellationToken).ConfigureAwait(false)
                     ? null
                     // INVARIANT: call through DbDataReader; do not let IDE0004 remove the cast. Under runtime async,
-                    // net11 Native AOT fails fast on this generic virtual call when bound to the SqlDataReader override.
+                    // net11 Native AOT fails fast on this generic virtual call when bound to the SqlDataReader override
+                    // (https://github.com/dotnet/runtime/issues/140186).
                     // Oracle: CI aot-samples runs the SqlServer and EntityFramework AOT samples; removing the cast makes
                     // the net11 runs exit 134.
                     : await ((DbDataReader)reader).GetFieldValueAsync<byte[]>(6, cancellationToken).ConfigureAwait(false)
